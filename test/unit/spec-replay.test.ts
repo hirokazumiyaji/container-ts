@@ -85,8 +85,8 @@ class SimulatedProcess {
   };
 
   readonly onCall = (call: PendingCall): void => {
-    if (call.args[0] === "image") {
-      // Images do not change in the models.
+    if (call.args[0] === "image" || call.args[0] === "logs") {
+      // Images do not change in the models, and reading logs changes nothing.
       call.advance();
       return;
     }

@@ -47,8 +47,9 @@ export function forLog(pattern: string | RegExp, options: LogWaitOptions = {}): 
               }
             }
           } catch (error) {
-            // The backend may not serve logs yet right after the start.
-            if (!isContainerError(error, "CLI_FAILED")) {
+            // The backend may not serve logs yet right after the start. Whether
+            // there is a container at all is checked below.
+            if (!isContainerError(error)) {
               throw error;
             }
             lastError = error;

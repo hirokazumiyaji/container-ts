@@ -1,9 +1,9 @@
-import { stat } from "node:fs/promises";
 import type { Readable, Writable } from "node:stream";
 import type { ContainerInfo, LogsOptions } from "./backend/dialect.ts";
 import { type Engine, type Generation, LIFECYCLE_TIMEOUT_MS } from "./backend/engine.ts";
 import { delay } from "./delay.ts";
 import { ContainerError, invalidConfig, unsupported } from "./errors.ts";
+import { requireHostPath } from "./host-path.ts";
 import { keepsResources } from "./keep.ts";
 import { CREATION_LABEL } from "./labels.ts";
 import type { BackendKind, FileToCopy, PortSpec } from "./options.ts";
@@ -135,7 +135,7 @@ export class Container implements AsyncDisposable {
     this.#engine = engine;
     this.#generation = generation;
     this.#address = generation.id ?? generation.name;
-    this.#declared = spec.create.exposed;
+    this.#declared = [...spec.create.exposed, ...spec.create.published];
     this.#registration = registration;
     this.redact = createRedactor(Object.values(spec.create.env));
   }
@@ -156,8 +156,8 @@ export class Container implements AsyncDisposable {
 
   /** Where the host reaches `port`, or the first declared TCP port. */
   async endpoint(port?: PortSpec, options: CallOptions = {}): Promise<Endpoint> {
+    const wanted = port === undefined ? this.#firstPort() : parsePort("port", port);
     const info = await this.#endpointInfo(options.signal);
-    const wanted = port === undefined ? this.#firstPort(info) : parsePort("port", port);
     const binding = info.ports.find(
       (b) => b.containerPort === wanted.port && b.protocol === wanted.protocol,
     );
@@ -241,16 +241,16 @@ export class Container implements AsyncDisposable {
     const signal =
       options.signal === undefined ? ended.signal : AbortSignal.any([ended.signal, options.signal]);
     if (this.#engine.dialect.followsPastExit) {
-      void this.#untilStopped(signal).then(() => ended.abort());
+      this.#untilStopped(signal).then(
+        () => ended.abort(),
+        () => {},
+      );
     }
     try {
       yield* this.#engine.runner.follow({ ...operation, signal });
     } catch (error) {
       if (!ended.signal.aborted) {
-        // The message quotes the last line, which may be the container's.
-        throw error instanceof ContainerError
-          ? new ContainerError(error.code, this.redact(error.message))
-          : error;
+        throw error instanceof ContainerError ? this.#classified(error) : error;
       }
     } finally {
       ended.abort();
@@ -260,7 +260,7 @@ export class Container implements AsyncDisposable {
   /** Copy a host file or directory, with the semantics of `docker cp`. */
   async copyTo(source: string, target: string, options: CallOptions = {}): Promise<void> {
     checkContainerPath("target", target);
-    await stat(source);
+    await requireHostPath("source", source);
     // Without a slash, "a:b" would be read as path b of container a.
     const path = /^[./]/.test(source) ? source : `./${source}`;
     await this.#engine.call(this.#address, {
@@ -363,9 +363,10 @@ export class Container implements AsyncDisposable {
 
   /**
    * End of a test: `terminate`, except for shared containers, and except with
-   * `CONTAINERTS_KEEP=1`.
+   * `CONTAINERTS_KEEP=1`. Those go on running, but `onLog` ends for them, too.
    */
   async [Symbol.asyncDispose](): Promise<void> {
+    this.#background.abort();
     if (!this.shared && !keepsResources()) {
       await this.terminate();
     }
@@ -405,21 +406,28 @@ export class Container implements AsyncDisposable {
     return this.redact(output);
   }
 
-  /** Resolves some time after the container stopped, or on abort. */
+  /** Resolves some time after the container stopped, and rejects on abort. */
   async #untilStopped(signal: AbortSignal): Promise<void> {
-    try {
-      for (;;) {
+    for (;;) {
+      await delay(STOP_POLL_MS, signal);
+      const stopped = await this.#engine.inspect(this.#address, signal).then(
+        (info) =>
+          info?.labels[CREATION_LABEL] !== this.#generation.creation || info.state === "stopped",
+        // This does not tell anything about the container.
+        () => false,
+      );
+      if (stopped) {
+        // The last lines may still be on their way.
         await delay(STOP_POLL_MS, signal);
-        const info = await this.#engine.inspect(this.#address, signal);
-        if (info === undefined || info.state === "stopped") {
-          // The last lines may still be on their way.
-          await delay(STOP_POLL_MS, signal);
-          return;
-        }
+        return;
       }
-    } catch {
-      // A failing backend ends the log stream, too, and is reported there.
     }
+  }
+
+  /** The message quotes the last line, which may be the container's. */
+  #classified({ code, message }: ContainerError): ContainerError {
+    const known = this.#engine.dialect.classify(message, this.#address);
+    return new ContainerError(known ?? code, this.redact(message));
   }
 
   async #lifecycle(commands: readonly string[][], options: StopOptions): Promise<void> {
@@ -458,9 +466,8 @@ export class Container implements AsyncDisposable {
     return this.#endpoints.info;
   }
 
-  #firstPort(info: ContainerInfo): ContainerPort {
-    const published = info.ports.map((b) => ({ port: b.containerPort, protocol: b.protocol }));
-    const port = [...this.#declared, ...published].find(({ protocol }) => protocol === "tcp");
+  #firstPort(): ContainerPort {
+    const port = this.#declared.find(({ protocol }) => protocol === "tcp");
     if (port === undefined) {
       throw invalidConfig("port", `${this.name} declares no TCP port in exposedPorts`);
     }

@@ -38,7 +38,11 @@ const STATES: Readonly<Record<string, ContainerState>> = {
 };
 
 const RULES: readonly StderrRule[] = [
-  { code: "NAME_CONFLICT", pattern: /Conflict\. The container name "\/[^"]+" is already in use/ },
+  {
+    code: "NAME_CONFLICT",
+    pattern:
+      /Conflict\. The container name "\/[^"]+" is already in use|network with name \S+ already exists/,
+  },
   {
     code: "IMAGE_NOT_FOUND",
     pattern:

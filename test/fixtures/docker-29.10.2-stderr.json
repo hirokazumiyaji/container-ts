@@ -60,6 +60,12 @@
     "code": "CONTAINER_NOT_FOUND"
   },
   {
+    "command": "network create",
+    "subject": "cts-fx-net",
+    "stderr": "Error response from daemon: network with name cts-fx-net already exists\n",
+    "code": "NAME_CONFLICT"
+  },
+  {
     "command": "network rm",
     "subject": "cts-net-none",
     "stderr": "Error response from daemon: network cts-net-none not found\nexit status 1\n",

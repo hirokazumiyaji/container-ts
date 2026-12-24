@@ -21,6 +21,7 @@ describe("docker", { skip: !available, concurrency: 4, timeout: 300_000 }, () =>
       exposedPorts: [6379],
       waitFor: forListeningPort(6379),
     });
+    await assert.rejects(client.createNetwork({ name: network.name }), hasCode("NAME_CONFLICT"));
     await assert.rejects(network.remove(), hasCode("NETWORK_IN_USE"));
     const peer = await client.run(REDIS, { network: network.name, ...sleeping });
     const { stdout } = await peer.exec(["redis-cli", "-h", "cache", "ping"]);
