@@ -262,8 +262,10 @@ which the Docker API refused a request.
 
 Values of `env` never appear on a command line, where every local user could
 read them. Where the library quotes a container's output, they are replaced with
-`[REDACTED]` unless they are shorter than four characters. Errors that your own
-callbacks throw are passed on as they are.
+`[REDACTED]` unless they are shorter than four characters. An encoded value, such
+as a password with special characters in a URL, is not recognized. `logs` and
+`followLogs` return everything as it is, and errors that your own callbacks throw
+are passed on unchanged, too.
 
 ### Removing leftovers
 
@@ -299,6 +301,7 @@ It also does not report exit codes. `wait()` and `forExit()` then fail with
 - [Design](docs/design.md): guarantees, formal specifications, and differences
   from container-go
 - [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
 
 ## License
 
