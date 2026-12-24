@@ -33,7 +33,8 @@ export type RunRequest = Operation & {
   readonly maxBytes?: number;
   /**
    * A descriptor the child keeps open for as long as it lives, even when this
-   * process is killed. See `spec/` for the protocols that rely on it.
+   * process is killed. The child is then not interrupted by Ctrl+C either. See
+   * `spec/` for the protocols that rely on it.
    */
   readonly inherit?: number | Writable;
 };
@@ -73,7 +74,7 @@ export interface Runner {
 
 type CliCommand = { readonly args: readonly string[] };
 
-/** How long a descendant may hold the output pipes open after the CLI exited. */
+/** How long a descendant may hold the silent output pipes open after the CLI exited. */
 const DRAIN_MS = 1_000;
 
 /**
@@ -109,6 +110,9 @@ export class ProcessRunner implements Runner {
         "pipe",
         ...(request.inherit === undefined ? [] : [request.inherit]),
       ],
+      // Ctrl+C reaches every process of the terminal's foreground group. One
+      // that others rely on to finish has to be in a group of its own.
+      detached: request.inherit !== undefined,
     });
     const exit = this.#exit(child, request);
 
@@ -127,6 +131,9 @@ export class ProcessRunner implements Runner {
     const stop = (reason: unknown): void => {
       stopped ??= { reason };
       child.kill("SIGKILL");
+      // Nobody may be reading them any more.
+      child.stdout!.destroy();
+      child.stderr!.destroy();
     };
     const onAbort = (): void => stop(request.signal!.reason);
     request.signal?.addEventListener("abort", onAbort, { once: true });
@@ -142,9 +149,15 @@ export class ProcessRunner implements Runner {
 
     try {
       const exitCode = await exit;
-      await transferred;
+      if (stopped === undefined) {
+        await transferred;
+      }
       if (stopped !== undefined) {
         throw stopped.reason;
+      }
+      if (typeof exitCode === "string") {
+        const command = commandName(this.#binary, request);
+        throw new ContainerError("CLI_FAILED", `${command} was killed by ${exitCode}`);
       }
       return {
         exitCode,
@@ -210,11 +223,16 @@ export class ProcessRunner implements Runner {
     } finally {
       request.signal?.removeEventListener("abort", stop);
       stop();
+      stdout.destroy();
+      stderr.destroy();
     }
   }
 
-  /** Resolves once the CLI exited and its output was drained. */
-  #exit(child: ChildProcess, request: CliCommand): Promise<number> {
+  /**
+   * Resolves once the CLI exited and its output was read, with the exit code or
+   * the signal that killed it.
+   */
+  #exit(child: ChildProcess, request: CliCommand): Promise<number | NodeJS.Signals> {
     return new Promise((resolve, reject) => {
       child.once("error", (error: NodeJS.ErrnoException) => {
         const command = commandName(this.#binary, request);
@@ -225,14 +243,19 @@ export class ProcessRunner implements Runner {
         );
       });
       child.once("exit", () => {
+        const outputs = [child.stdout!, child.stderr!];
         const timer = setTimeout(() => {
-          child.stdout!.destroy();
-          child.stderr!.destroy();
+          if (outputs.some(({ readableLength }) => readableLength > 0)) {
+            // It is the reader who needs more time.
+            timer.refresh();
+          } else {
+            outputs.forEach((output) => output.destroy());
+          }
         }, DRAIN_MS);
+        outputs.forEach((output) => output.on("data", () => timer.refresh()));
         child.once("close", () => clearTimeout(timer));
       });
-      // A killed process has no exit code; the caller knows why it was killed.
-      child.once("close", (code) => resolve(code ?? -1));
+      child.once("close", (code, signal) => resolve(code ?? signal!));
     });
   }
 }

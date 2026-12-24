@@ -39,6 +39,8 @@ class World {
         CONTAINERTS_KEEP: "",
       },
       stdio: ["ignore", "pipe", "inherit"],
+      // A process group of its own, as a shell gives to every command.
+      detached: true,
     });
     t.after(() => owner.kill("SIGKILL"));
     return owner;
@@ -67,15 +69,21 @@ describe("the reaper", () => {
     await world.eventually(async () => (await world.containers()).length === 0, "it is removed");
   });
 
-  it("removes a container that is created only after its owner was killed", async (t) => {
-    const world = await World.create(t);
-    const owner = world.owner(t, "wait", 1_000);
-    await world.eventually(() => existsSync(`${world.state}.running`), "the create runs");
-    owner.kill("SIGKILL");
-    assert.deepEqual(await world.containers(), [], "the create is still in flight");
-    await world.eventually(async () => (await world.containers()).length > 0, "it is created");
-    await world.eventually(async () => (await world.containers()).length === 0, "it is removed");
-  });
+  const deaths: Record<string, (pid: number) => void> = {
+    "was killed": (pid) => process.kill(pid, "SIGKILL"),
+    "was interrupted with Ctrl+C": (pid) => process.kill(-pid, "SIGINT"),
+  };
+  for (const [death, die] of Object.entries(deaths)) {
+    it(`removes a container that is created only after its owner ${death}`, async (t) => {
+      const world = await World.create(t);
+      const owner = world.owner(t, "wait", 1_000);
+      await world.eventually(() => existsSync(`${world.state}.running`), "the create runs");
+      die(owner.pid!);
+      assert.deepEqual(await world.containers(), [], "the create is still in flight");
+      await world.eventually(async () => (await world.containers()).length > 0, "it is created");
+      await world.eventually(async () => (await world.containers()).length === 0, "it is removed");
+    });
+  }
 
   it("spares a replacement with the same name", async (t) => {
     const world = await World.create(t);

@@ -81,7 +81,8 @@ and the reaper then deletes what is still registered.
 
 `docker run` and `container run` inherit the write end of the pipe. If the owner
 dies while one of them is creating a container, end-of-file waits for it, so
-the reaper cannot look too early.
+the reaper cannot look too early. They run in a process group of their own:
+Ctrl+C reaches the whole group of the owner, and would end them halfway.
 
 The reaper tries for two minutes, and has nobody to report a failure to.
 Whatever remains after that, or after a power failure, is left to `prune()`.

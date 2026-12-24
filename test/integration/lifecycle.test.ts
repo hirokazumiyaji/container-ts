@@ -226,13 +226,16 @@ for (const backend of await availableBackends()) {
       assert.deepEqual(await client.pruneReuseGroup(group), [group]);
     });
 
-    for (const when of ["after-create", "during-create"]) {
+    for (const when of ["after-create", "during-create", "by-interrupt"]) {
       it(`leaves nothing behind when it is killed ${when}`, async () => {
         const name = uniqueName();
         const script = fileURLToPath(new URL("../support/sigkill-owner.ts", import.meta.url));
-        const owner = spawn(process.execPath, [script, backend, name, when], { stdio: "inherit" });
+        const owner = spawn(process.execPath, [script, backend, name, when], {
+          stdio: "inherit",
+          detached: true,
+        });
         const [, signal] = (await once(owner, "exit")) as [null, string];
-        assert.equal(signal, "SIGKILL");
+        assert.equal(signal, when === "by-interrupt" ? "SIGINT" : "SIGKILL");
         // Give an orphaned create the time to finish, then expect no trace.
         await delay(3_000);
         const deadline = Date.now() + 30_000;
