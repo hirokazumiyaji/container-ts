@@ -100,6 +100,23 @@ describe("DockerDialect", () => {
     });
   });
 
+  it("asks the API for what is needed often", () => {
+    const get = (path: string): object => ({ api: { method: "GET", path } });
+    assert.deepEqual(docker.inspect("db"), get("/containers/db/json"));
+    assert.deepEqual(docker.imageInspect("redis:7", undefined), get("/images/redis:7/json"));
+    assert.deepEqual(docker.remove("db", true), {
+      api: { method: "DELETE", path: "/containers/db?v=true&force=true" },
+    });
+    const since = new Date(1_500);
+    assert.deepEqual(docker.logs("db", { since, tail: 5, timestamps: true }, false), {
+      api: {
+        method: "GET",
+        path: "/containers/db/logs?stdout=true&stderr=true&follow=false&timestamps=true&tail=5&since=1.5",
+        multiplexed: true,
+      },
+    });
+  });
+
   it("rejects what the daemon would silently ignore or misplace", () => {
     rejects(docker, { network: "host", exposedPorts: [80] }, "INVALID_CONFIG");
     rejects(docker, { networkAliases: ["db"] }, "INVALID_CONFIG");

@@ -38,6 +38,12 @@ describe("resolveTarget", () => {
     );
   });
 
+  it("knows the socket of a daemon on this machine", async () => {
+    const target = await resolveTarget({ backend: "docker", dockerHost: "unix:///run/d.sock" });
+    assert.equal(target.socketPath, "/run/d.sock");
+    assert.equal(target.remoteHost, undefined);
+  });
+
   it("reports a missing CLI as an unavailable backend", async () => {
     await assert.rejects(resolveTarget({ backend: "docker", binary: "/none/docker" }), (error) =>
       isContainerError(error, "BACKEND_UNAVAILABLE"),

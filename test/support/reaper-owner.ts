@@ -5,7 +5,7 @@ import { Client } from "../../src/client.ts";
 const client = new Client({
   backend: "docker",
   binary: fileURLToPath(new URL("fake-docker.js", import.meta.url)),
-  dockerHost: "unix:///fake.sock",
+  dockerHost: "tcp://localhost",
 });
 const container = await client.run("redis:7", { name: "db" });
 if (process.argv[2] === "terminate") {

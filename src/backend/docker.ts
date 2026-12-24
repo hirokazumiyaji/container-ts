@@ -132,11 +132,11 @@ export class DockerDialect implements Dialect {
   }
 
   inspect(container: string): Operation {
-    return { args: ["inspect", "--type=container", container] };
+    return { api: { method: "GET", path: `/containers/${container}/json` } };
   }
 
   parseInspect(json: string): ContainerInfo {
-    const [data] = JSON.parse(json) as [DockerInspect];
+    const data = JSON.parse(json) as DockerInspect;
     const state = STATES[data.State.Status] ?? "unknown";
     const health = data.State.Health?.Status;
     return {
@@ -166,7 +166,8 @@ export class DockerDialect implements Dialect {
   }
 
   remove(container: string, force: boolean): Operation {
-    return { args: ["rm", "--volumes", ...(force ? ["--force"] : []), container] };
+    const path = `/containers/${container}?v=true&force=${force}`;
+    return { api: { method: "DELETE", path } };
   }
 
   stopArgs(container: string, graceSeconds: number | undefined): string[] {
@@ -178,24 +179,27 @@ export class DockerDialect implements Dialect {
   }
 
   logs(container: string, options: LogsOptions, follow: boolean): Operation {
-    const args = [
-      "logs",
-      ...(follow ? ["--follow"] : []),
-      ...(options.tail === undefined ? [] : ["--tail", String(options.tail)]),
-      ...(options.since === undefined ? [] : ["--since", options.since.toISOString()]),
-      ...(options.timestamps === true ? ["--timestamps"] : []),
-      container,
-    ];
-    return { args };
+    const query = new URLSearchParams({
+      stdout: "true",
+      stderr: "true",
+      follow: String(follow),
+      timestamps: String(options.timestamps === true),
+      ...(options.tail !== undefined && { tail: String(options.tail) }),
+      ...(options.since !== undefined && { since: String(options.since.getTime() / 1_000) }),
+    });
+    const path = `/containers/${container}/logs?${query.toString()}`;
+    return { api: { method: "GET", path, multiplexed: true } };
   }
 
   imageInspect(image: string, platform: string | undefined): Operation {
-    const filter = platform === undefined ? [] : ["--platform", platform];
-    return { args: ["image", "inspect", ...filter, image] };
+    // Only the CLI knows that, for example, linux/aarch64 means linux/arm64.
+    return platform === undefined
+      ? { api: { method: "GET", path: `/images/${image}/json` } }
+      : { args: ["image", "inspect", "--format", "{{json .}}", "--platform", platform, image] };
   }
 
   parseImageId(json: string): string {
-    return (JSON.parse(json) as [{ Id: string }])[0].Id;
+    return (JSON.parse(json) as { Id: string }).Id;
   }
 
   pullArgs(image: string, platform: string | undefined): string[] {

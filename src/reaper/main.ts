@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { connect } from "../backend/connect.ts";
+import type { BackendTarget, Engine } from "../backend/engine.ts";
 import type { ReaperEntry, ReaperMessage } from "./protocol.ts";
 import { reap } from "./reap.ts";
 
@@ -14,7 +15,16 @@ for await (const line of createInterface({ input: process.stdin })) {
     entries.delete(message.key);
   }
 }
-await reap([...entries.values()], connect, BUDGET_MS);
+const engines = new Map<string, Engine>();
+await reap([...entries.values()], connectOnce, BUDGET_MS);
+
+/** An engine keeps its connections to the backend for the next entry. */
+function connectOnce(target: BackendTarget): Engine {
+  const key = JSON.stringify(target);
+  const engine = engines.get(key) ?? connect(target);
+  engines.set(key, engine);
+  return engine;
+}
 
 /**
  * An owner killed while writing leaves a torn last line. Its create cannot

@@ -28,10 +28,11 @@ export type FakeContainer = {
   exitCode: number;
 };
 
-/** A CLI process in flight. */
+/** A CLI process or an API call in flight. */
 export interface PendingCall {
+  /** What was asked for, spelled as a command of the CLI. */
   readonly args: readonly string[];
-  /** The descriptor that the process inherits. */
+  /** The descriptor that a CLI process inherits. */
   readonly inherit: RunRequest["inherit"];
   /**
    * Perform the next backend operation. `run` has two, create and
@@ -65,7 +66,7 @@ export class FakeBackend {
   readonly kind: BackendKind;
   readonly containers: Map<string, FakeContainer> = new Map();
   readonly images: Map<string, string> = new Map([["redis:7", IMAGE_ID]]);
-  /** Every command that was run, for assertions. */
+  /** Every call, spelled as a command of the CLI, for assertions. */
   readonly calls: string[][] = [];
   /** Answers `exec`; the default succeeds without output. */
   onExec: (request: ExecRequest) => Reply | Promise<Reply> = () => ({});
@@ -245,11 +246,15 @@ export class FakeBackend {
       ({ id, name }) => name === target || (this.kind === "docker" && id === target),
     );
     if (container === undefined) {
-      return this.#missing(command, target, flags.has("--force"));
+      return this.#missing(command, target);
     }
     switch (command) {
       case "inspect":
-        return { stdout: JSON.stringify([this.#describe(container)]) };
+        return {
+          stdout: JSON.stringify(
+            this.kind === "docker" ? this.#describe(container) : [this.#describe(container)],
+          ),
+        };
       case "rm":
       case "delete":
         if (container.state === "running" && !flags.has("--force")) {
@@ -280,13 +285,13 @@ export class FakeBackend {
     const id = this.images.get(image);
     if (id === undefined) {
       return this.kind === "docker"
-        ? { exitCode: 1, stderr: `Error response from daemon: No such image: ${image}\n` }
+        ? { exitCode: 404, stderr: `No such image: ${image}` }
         : { exitCode: 1, stderr: `Error: image not found: ${image}\n` };
     }
     return {
-      stdout: JSON.stringify([
-        this.kind === "docker" ? { Id: id } : { configuration: { descriptor: { digest: id } } },
-      ]),
+      stdout: JSON.stringify(
+        this.kind === "docker" ? { Id: id } : [{ configuration: { descriptor: { digest: id } } }],
+      ),
     };
   }
 
@@ -300,11 +305,9 @@ export class FakeBackend {
     };
   }
 
-  #missing(command: string, target: string, force: boolean): Reply {
+  #missing(command: string, target: string): Reply {
     if (this.kind === "docker") {
-      return command === "rm" && force
-        ? {}
-        : { exitCode: 1, stderr: `Error response from daemon: No such container: ${target}\n` };
+      return { exitCode: 404, stderr: `No such container: ${target}` };
     }
     const text =
       command === "inspect"
@@ -314,13 +317,15 @@ export class FakeBackend {
   }
 
   #stillRunning({ id, name }: FakeContainer): Reply {
-    return {
-      exitCode: 1,
-      stderr:
-        this.kind === "docker"
-          ? `Error response from daemon: cannot remove container "${id}": container is running: stop the container before removing or force remove\n`
-          : `Error: internalError: "failed to delete container" (cause: "invalidState: "container ${name} is running and can not be deleted"")\n`,
-    };
+    return this.kind === "docker"
+      ? {
+          exitCode: 409,
+          stderr: `cannot remove container "${id}": container is running: stop the container before removing or force remove`,
+        }
+      : {
+          exitCode: 1,
+          stderr: `Error: internalError: "failed to delete container" (cause: "invalidState: "container ${name} is running and can not be deleted"")\n`,
+        };
   }
 
   #describe(container: FakeContainer): object {
