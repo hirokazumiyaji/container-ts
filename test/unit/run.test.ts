@@ -7,6 +7,7 @@ import { type ErrorCode, isContainerError, StartupError } from "../../src/errors
 import type { BackendKind, RunOptions } from "../../src/options.ts";
 import type { Reaper } from "../../src/reaper/client.ts";
 import { runContainer } from "../../src/run.ts";
+import { forListeningPort } from "../../src/wait/port.ts";
 import type { WaitStrategy } from "../../src/wait/strategy.ts";
 import { FakeBackend, type PendingCall } from "../support/fake-backend.ts";
 
@@ -153,6 +154,8 @@ for (const kind of ["docker", "apple"] as const) {
     it("does not call the CLI for an invalid configuration", async () => {
       const { backend, run } = setUp(kind);
       await assert.rejects(run({ name: "--rm" }), hasCode("INVALID_CONFIG"));
+      const waitFor = forListeningPort(80);
+      await assert.rejects(run({ exposedPorts: [6379], waitFor }), hasCode("INVALID_CONFIG"));
       const mounts = [{ type: "bind", source: "/none/x", target: "/x" }] as const;
       await assert.rejects(run({ mounts }), hasCode("INVALID_CONFIG"));
       assert.equal(backend.calls.length, 0);

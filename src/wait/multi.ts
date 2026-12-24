@@ -60,9 +60,9 @@ function compose(
     }
   };
   return {
-    validate(backend: BackendKind) {
+    validate(backend: BackendKind, ports: readonly string[]) {
       for (const strategy of strategies) {
-        strategy.validate?.(backend);
+        strategy.validate?.(backend, ports);
       }
     },
     waitUntilReady: (container, signal) =>
