@@ -1,0 +1,80 @@
+[
+  {
+    "Id": "94c95d06eed2bf44664d2c571f32de87d2dac87dc08d87a53aa8855e8b75fd0d",
+    "Created": "2026-12-23T15:20:43.489014001Z",
+    "State": {
+      "Status": "running",
+      "Running": true,
+      "Paused": false,
+      "Restarting": false,
+      "OOMKilled": false,
+      "Dead": false,
+      "Pid": 527,
+      "ExitCode": 0,
+      "Error": "",
+      "StartedAt": "2026-12-23T15:20:43.526640209Z",
+      "FinishedAt": "0001-01-01T00:00:00Z"
+    },
+    "Image": "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc",
+    "Name": "/cts-fx-1",
+    "Config": {
+      "Hostname": "94c95d06eed2",
+      "Domainname": "",
+      "User": "",
+      "AttachStdin": false,
+      "AttachStdout": false,
+      "AttachStderr": false,
+      "ExposedPorts": {
+        "80/tcp": {}
+      },
+      "Tty": false,
+      "OpenStdin": false,
+      "StdinOnce": false,
+      "Env": [
+        "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      ],
+      "Cmd": [
+        "sleep",
+        "300"
+      ],
+      "Image": "public.ecr.aws/docker/library/alpine:3.20",
+      "Volumes": null,
+      "WorkingDir": "/",
+      "Entrypoint": null,
+      "Labels": {
+        "com.example.a": "b"
+      }
+    },
+    "NetworkSettings": {
+      "SandboxID": "8bd5e674c9ba986126c70818ec86d9fee3c6b26122b716612ea9ab1df71c679a",
+      "SandboxKey": "/var/run/docker/netns/8bd5e674c9ba",
+      "Ports": {
+        "80/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "49623"
+          }
+        ]
+      },
+      "Networks": {
+        "bridge": {
+          "IPAMConfig": null,
+          "Links": null,
+          "Aliases": null,
+          "DriverOpts": null,
+          "GwPriority": 0,
+          "NetworkID": "24b9e1882514351f23b56c7d11223084d9f37a5e2426be467d9263f9cb75684e",
+          "EndpointID": "e0efe6f10e1e713e8b6948b25077e38e3f84df132373a3e47065202443984594",
+          "Gateway": "172.17.0.1",
+          "IPAddress": "172.17.0.2",
+          "MacAddress": "32:b9:00:ed:4a:6e",
+          "IPPrefixLen": 16,
+          "IPv6Gateway": "",
+          "GlobalIPv6Address": "",
+          "GlobalIPv6PrefixLen": 0,
+          "DNSNames": null
+        }
+      }
+    }
+  }
+]

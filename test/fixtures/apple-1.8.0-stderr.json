@@ -1,0 +1,116 @@
+[
+  {
+    "command": "run",
+    "subject": "cts-fx-1",
+    "stderr": "[0/6] [0s]\n[0/6] [0s]\nError: container with id cts-fx-1 already exists\n",
+    "code": "NAME_CONFLICT"
+  },
+  {
+    "command": "image inspect",
+    "subject": "public.ecr.aws/docker/library/alpine:nope-xyz",
+    "stderr": "Error: image not found: public.ecr.aws/docker/library/alpine:nope-xyz\n",
+    "code": "IMAGE_NOT_FOUND"
+  },
+  {
+    "command": "image pull",
+    "subject": "public.ecr.aws/docker/library/alpine:nope-xyz",
+    "stderr": "Error: HTTP request to https://public.ecr.aws/v2/docker/library/alpine/manifests/nope-xyz failed with response: 404 Not Found. Reason: Unknown\n",
+    "code": "IMAGE_NOT_FOUND"
+  },
+  {
+    "command": "image pull",
+    "subject": "public.ecr.aws/docker/library/alpine:3.20",
+    "stderr": "Error: HTTP request to https://public.ecr.aws/v2/docker/library/alpine/manifests/sha256:37753b2965043543542cd9d48cba044151052ca14fa72e6cbec4edf2a1490599 failed with response: 429 Too Many Requests. Reason: {\"errors\":[{\"code\":\"TOOMANYREQUESTS\",\"message\":\"Rate exceeded\"}]}\n",
+    "code": "CLI_FAILED"
+  },
+  {
+    "command": "inspect",
+    "subject": "cts-fx-none",
+    "stderr": "Error: container not found: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "exec",
+    "subject": "cts-fx-none",
+    "stderr": "Error: get failed: container cts-fx-none not found\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "stop",
+    "subject": "cts-fx-none",
+    "stderr": "Error: notFound: \"container with ID cts-fx-none not found\"\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "delete",
+    "subject": "cts-fx-none",
+    "stderr": "Error: notFound: \"container with ID cts-fx-none not found\"\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "logs",
+    "subject": "cts-fx-none",
+    "stderr": "Error: failed to get logs for container cts-fx-none (cause: \"internalError: \"failed to open container logs: notFound: \"container with ID cts-fx-none not found\"\"\")\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "cp",
+    "subject": "cts-fx-none",
+    "stderr": "Error: failed to copy into container cts-fx-none (cause: \"notFound: \"container with ID cts-fx-none not found\"\")\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "kill",
+    "subject": "cts-fx-none",
+    "stderr": "Error: notFound: \"container with ID cts-fx-none not found\"\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "start",
+    "subject": "cts-fx-none",
+    "stderr": "Error: container with ID cts-fx-none not found\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "exec",
+    "subject": "cts-fx-5",
+    "stderr": "Error: container cts-fx-5 is not running\n",
+    "code": "CONTAINER_NOT_RUNNING"
+  },
+  {
+    "command": "kill",
+    "subject": "cts-fx-1",
+    "stderr": "Error: internalError: \"failed to kill container\" (cause: \"invalidState: \"no runtime client exists: container is stopped\"\")\n",
+    "code": "CONTAINER_NOT_RUNNING"
+  },
+  {
+    "command": "exec",
+    "subject": "cts-fx-1",
+    "stderr": "Error: failed to find target executable nosuchcmd\nError: failed to start process 354def6c-9140-4341-a79e-2f34b6591732 in container cts-fx-1 (cause: \"internalError: \"failed to start process (cause: \"internalError: \"startProcess: failed to start process: internalError: \"vmexec error: internalError: \"failed to find target executable nosuchcmd\"\"\"\")\"\")\n",
+    "code": "CLI_FAILED"
+  },
+  {
+    "command": "delete",
+    "subject": "containerts-695f999d3053",
+    "stderr": "Error: internalError: \"failed to delete container\" (cause: \"invalidState: \"container containerts-695f999d3053 is running and can not be deleted\"\")\n",
+    "code": "CONTAINER_RUNNING"
+  },
+  {
+    "command": "run",
+    "subject": "x",
+    "stderr": "Error: network no-such-net not found\n",
+    "code": "NETWORK_NOT_FOUND"
+  },
+  {
+    "command": "ls",
+    "subject": "",
+    "stderr": "Error: internalError: \"failed to list containers\" (cause: \"interrupted: \"XPC connection error: Connection invalid\"\")\nEnsure container system service has been started with `container system start`.\n",
+    "code": "BACKEND_UNAVAILABLE"
+  },
+  {
+    "command": "run",
+    "subject": "containerts-it-d9ffd50f",
+    "stderr": "Error: container already exists: containerts-it-d9ffd50f\n",
+    "code": "NAME_CONFLICT"
+  }
+]

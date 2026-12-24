@@ -1,0 +1,110 @@
+[
+  {
+    "command": "run",
+    "subject": "cts-fx-1",
+    "stderr": "docker: Error response from daemon: Conflict. The container name \"/cts-fx-1\" is already in use by container \"94c95d06eed2bf44664d2c571f32de87d2dac87dc08d87a53aa8855e8b75fd0d\". You have to remove (or rename) that container to be able to reuse that name.\n\nRun 'docker run --help' for more information\n",
+    "code": "NAME_CONFLICT"
+  },
+  {
+    "command": "run",
+    "subject": "cts-fx-4",
+    "stderr": "docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint cts-fx-4 (77d646da386cb416336461b4011310633ebf7bc50ec1c58c953fe4047c09fca1): Bind for 127.0.0.1:18098 failed: port is already allocated\n\nRun 'docker run --help' for more information\n",
+    "code": "CLI_FAILED"
+  },
+  {
+    "command": "image inspect",
+    "subject": "public.ecr.aws/docker/library/alpine:nope-xyz",
+    "stderr": "Error response from daemon: No such image: public.ecr.aws/docker/library/alpine:nope-xyz\n",
+    "code": "IMAGE_NOT_FOUND"
+  },
+  {
+    "command": "image inspect",
+    "subject": "public.ecr.aws/docker/library/alpine:3.20",
+    "stderr": "Error response from daemon: image with reference public.ecr.aws/docker/library/alpine:3.20 was found but does not provide the specified platform (linux/amd64)\n",
+    "code": "IMAGE_NOT_FOUND"
+  },
+  {
+    "command": "inspect",
+    "subject": "cts-fx-none",
+    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "exec",
+    "subject": "cts-fx-none",
+    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "stop",
+    "subject": "cts-fx-none",
+    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "logs",
+    "subject": "cts-fx-none",
+    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "cp",
+    "subject": "cts-fx-none",
+    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "kill",
+    "subject": "cts-fx-none",
+    "stderr": "Error response from daemon: cannot kill container: cts-fx-none: No such container: cts-fx-none\n",
+    "code": "CONTAINER_NOT_FOUND"
+  },
+  {
+    "command": "network rm",
+    "subject": "cts-net-none",
+    "stderr": "Error response from daemon: network cts-net-none not found\nexit status 1\n",
+    "code": "NETWORK_NOT_FOUND"
+  },
+  {
+    "command": "network inspect",
+    "subject": "cts-net-none",
+    "stderr": "Error response from daemon: network cts-net-none not found\n",
+    "code": "NETWORK_NOT_FOUND"
+  },
+  {
+    "command": "version",
+    "subject": "",
+    "stderr": "failed to connect to the docker API at unix:///nonexistent/docker.sock; check if the path is correct and if the daemon is running: dial unix /nonexistent/docker.sock: connect: no such file or directory\n",
+    "code": "BACKEND_UNAVAILABLE"
+  },
+  {
+    "command": "inspect",
+    "subject": "x",
+    "stderr": "Cannot connect to the Docker daemon at tcp://127.0.0.1:1. Is the docker daemon running?\n",
+    "code": "BACKEND_UNAVAILABLE"
+  },
+  {
+    "command": "rm",
+    "subject": "b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac",
+    "stderr": "Error response from daemon: cannot remove container \"b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac\": container is running: stop the container before removing or force remove\n",
+    "code": "CONTAINER_RUNNING"
+  },
+  {
+    "command": "kill",
+    "subject": "b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac",
+    "stderr": "Error response from daemon: cannot kill container: b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac: container b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac is not running\n",
+    "code": "CONTAINER_NOT_RUNNING"
+  },
+  {
+    "command": "run",
+    "subject": "x",
+    "stderr": "docker: Error response from daemon: failed to set up container networking: network no-such-net not found\n\nRun 'docker run --help' for more information\n",
+    "code": "NETWORK_NOT_FOUND"
+  },
+  {
+    "command": "image pull",
+    "subject": "public.ecr.aws/docker/library/alpine:nope-xyz",
+    "stderr": "Error response from daemon: failed to resolve reference \"public.ecr.aws/docker/library/alpine:nope-xyz\": public.ecr.aws/docker/library/alpine:nope-xyz: not found\n",
+    "code": "IMAGE_NOT_FOUND"
+  }
+]
