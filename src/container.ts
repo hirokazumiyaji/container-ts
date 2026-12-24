@@ -257,14 +257,17 @@ export class Container implements AsyncDisposable {
     }
   }
 
-  /** Copy a host file or directory, with the semantics of `docker cp`. */
+  /**
+   * Copy a host file or directory, with the semantics of `docker cp`. If
+   * `source` is a symbolic link, what it leads to is copied.
+   */
   async copyTo(source: string, target: string, options: CallOptions = {}): Promise<void> {
     checkContainerPath("target", target);
     await requireHostPath("source", source);
     // Without a slash, "a:b" would be read as path b of container a.
     const path = /^[./]/.test(source) ? source : `./${source}`;
     await this.#engine.call(this.#address, {
-      args: ["cp", path, `${this.#address}:${target}`],
+      args: this.#engine.dialect.copyToArgs(path, this.#address, target),
       timeoutMs: COPY_TIMEOUT_MS,
       ...(options.signal && { signal: options.signal }),
     });

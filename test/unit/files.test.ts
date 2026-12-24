@@ -121,6 +121,11 @@ describe("extractSingleFile", () => {
     assert.equal(extractSingleFile(archive, "/f", 100).toString(), "hello");
   });
 
+  it("does not take a file of 8 GiB or more for an empty one", () => {
+    const extended = entry("x", "30 mtime=1\n19 size=9663676416\n");
+    rejects(Buffer.concat([extended, entry("0", "")]), /has 9663676416 bytes, limit 100/);
+  });
+
   it("rejects links, directories, and files that are too large or cut off", () => {
     rejects(entry("2", ""), /not a regular file/);
     rejects(entry("5", ""), /not a regular file/);

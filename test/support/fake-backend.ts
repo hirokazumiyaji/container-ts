@@ -56,7 +56,7 @@ const IMAGE_ID = `sha256:${"1".repeat(64)}`;
 const NEW_IMAGE_ID = `sha256:${"2".repeat(64)}`;
 
 const FLAGS_WITHOUT_VALUE = new Set(
-  `--all --detach --follow --force --init --interactive --internal --no-trunc --privileged --quiet
+  `--all --detach --follow --follow-link --force --init --interactive --internal --no-trunc --privileged --quiet
    --read-only --timestamps --volumes`.split(/\s+/),
 );
 
