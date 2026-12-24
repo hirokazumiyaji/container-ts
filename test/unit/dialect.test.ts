@@ -82,8 +82,20 @@ describe("DockerDialect", () => {
   });
 
   it("publishes to all addresses of a remote daemon", () => {
-    const args = runArgs(new DockerDialect("ci.example"), { exposedPorts: [6379] });
-    assert.match(args, /--publish 0\.0\.0\.0::6379\/tcp/);
+    const ports = { exposedPorts: [6379], publishedPorts: ["8080:80"] };
+    const args = runArgs(new DockerDialect("ci.example"), ports);
+    assert.match(args, /--publish 0\.0\.0\.0::6379\/tcp --publish 0\.0\.0\.0:8080:80\/tcp/);
+  });
+
+  it("does not offer a port to the network unless told to", () => {
+    for (const dialect of [docker, apple]) {
+      const publishedPorts = ["8080:80", "0.0.0.0:8443:443"];
+      const publish = runArgs(dialect, { publishedPorts }).match(/--publish \S+/g);
+      assert.deepEqual(publish, [
+        "--publish 127.0.0.1:8080:80/tcp",
+        "--publish 0.0.0.0:8443:443/tcp",
+      ]);
+    }
   });
 
   it("parses recorded output of Docker 29.10.2", () => {

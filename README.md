@@ -49,7 +49,10 @@ await using nginx = await docker.run("nginx:alpine", { exposedPorts: [80] });
 
 `DOCKER_HOST`, contexts, registry credentials, and proxies are left to the
 Docker CLI. Published ports of a remote daemon (`tcp://` or `ssh://`) are
-reached at its host name.
+reached at its host name. They are therefore open on all interfaces of that
+host, often in spite of its firewall, because Docker adds its own rules. Only
+use a host whose network you trust, or pass the address of a private interface
+with `publishedPorts`.
 
 ## Usage
 
@@ -141,8 +144,9 @@ not assume `localhost`: Docker publishes a port to a free port of `127.0.0.1`,
 while Apple Container gives each container its own address and keeps the port
 number. Neither can collide with a test that runs in parallel.
 
-`publishedPorts: ["127.0.0.1:18080:80"]` binds a particular host port instead.
-Without the address, it listens on all interfaces.
+`publishedPorts: ["18080:80"]` binds a particular host port instead. It also
+listens on `127.0.0.1` only, unlike with the CLIs. Use `"0.0.0.0:18080:80"` to
+offer it to the network, too.
 
 Some servers tell clients where to connect, like Kafka, and need the endpoint
 before they start. Let the command wait for it, and send it in `onReady`:

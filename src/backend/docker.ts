@@ -1,6 +1,6 @@
 import { type ErrorCode, invalidConfig, unsupported } from "../errors.ts";
 import { MANAGED_LABEL } from "../labels.ts";
-import { bracketed, isLoopback, type Protocol } from "../ports.ts";
+import { bracketed, isLoopback, LOOPBACK, type Protocol } from "../ports.ts";
 import type { Operation } from "../runner.ts";
 import type { CreateSpec, RunSpec } from "../spec.ts";
 import {
@@ -104,7 +104,8 @@ export class DockerDialect implements Dialect {
   runArgs(create: CreateSpec, context: CreateContext): string[] {
     const explicit = new Set(create.published.map(({ port, protocol }) => `${port}/${protocol}`));
     const automatic = create.exposed.filter((p) => !explicit.has(`${p.port}/${p.protocol}`));
-    const anyAddress = this.#remoteHost === undefined ? "127.0.0.1" : "0.0.0.0";
+    // Nothing but a public address of a remote daemon can be reached from here.
+    const defaultIp = this.#remoteHost === undefined ? LOOPBACK : "0.0.0.0";
     return [
       "run",
       "--detach",
@@ -115,15 +116,11 @@ export class DockerDialect implements Dialect {
       ...commonRunArgs(create, context),
       ...automatic.flatMap(({ port, protocol }) => [
         "--publish",
-        `${anyAddress}::${port}/${protocol}`,
+        `${defaultIp}::${port}/${protocol}`,
       ]),
-      ...create.published.flatMap(({ hostIp, hostPort, port, protocol }) => [
+      ...create.published.flatMap(({ hostIp = defaultIp, hostPort, port, protocol }) => [
         "--publish",
-        [
-          ...(hostIp === undefined ? [] : [bracketed(hostIp)]),
-          hostPort === 0 ? "" : hostPort,
-          `${port}/${protocol}`,
-        ].join(":"),
+        `${bracketed(hostIp)}:${hostPort === 0 ? "" : hostPort}:${port}/${protocol}`,
       ]),
       ...(create.privileged ? ["--privileged"] : []),
       ...(create.stopSignal === undefined ? [] : ["--stop-signal", create.stopSignal]),

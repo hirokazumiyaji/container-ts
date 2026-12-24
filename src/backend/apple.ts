@@ -1,6 +1,6 @@
 import { type ErrorCode, invalidConfig, unsupported } from "../errors.ts";
 import { MANAGED_LABEL } from "../labels.ts";
-import { bracketed, type Protocol } from "../ports.ts";
+import { bracketed, LOOPBACK, type Protocol } from "../ports.ts";
 import type { Operation } from "../runner.ts";
 import type { CreateSpec, RunSpec } from "../spec.ts";
 import {
@@ -118,9 +118,9 @@ export class AppleDialect implements Dialect {
       "--progress",
       "none",
       ...commonRunArgs(create, context),
-      ...create.published.flatMap(({ hostIp, hostPort, port, protocol }) => [
+      ...create.published.flatMap(({ hostIp = LOOPBACK, hostPort, port, protocol }) => [
         "--publish",
-        `${hostIp === undefined ? "" : `${bracketed(hostIp)}:`}${hostPort}:${port}/${protocol}`,
+        `${bracketed(hostIp)}:${hostPort}:${port}/${protocol}`,
       ]),
       create.image,
       ...create.command,

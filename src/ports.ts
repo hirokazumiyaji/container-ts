@@ -16,6 +16,9 @@ export type Publication = ContainerPort & {
   readonly hostPort: number;
 };
 
+/** Tests rarely have a reason to offer a port to the network. */
+export const LOOPBACK = "127.0.0.1";
+
 const PORT = /^([0-9]{1,5})(?:\/(tcp|udp))?$/;
 
 export function parsePort(option: string, spec: PortSpec): ContainerPort {
