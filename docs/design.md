@@ -63,11 +63,11 @@ Docker containers have immutable IDs, and a delete by ID cannot hit anything
 else. Apple Container only has names, and a name may be taken over between
 looking at a container and deleting it.
 
-There, a delete first takes a kernel lock on a file named after the container,
-in `~/Library/Caches/container-ts/locks`. It then checks the creation label and
-deletes. The `container delete` process inherits the lock's file descriptor.
-Should the library's process be killed meanwhile, the kernel keeps the lock
-until that delete is over.
+There, a delete first takes a kernel lock on one of 256 files in
+`~/Library/Caches/container-ts/locks`, chosen by a hash of the name. It then
+checks the creation label and deletes. The `container delete` process inherits
+the lock's file descriptor. Should the library's process be killed meanwhile,
+the kernel keeps the lock until that delete is over.
 
 The lock only orders processes that use this library. Somebody who recreates a
 container of the same name by hand, within these milliseconds, is not protected.

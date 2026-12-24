@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { type FileHandle, mkdir, open } from "node:fs/promises";
 import { userInfo } from "node:os";
@@ -26,19 +27,22 @@ const POLL_MS = 25;
 /**
  * Kernel locks on macOS, the only platform where containers are addressed by
  * name. Lock files stay behind on purpose: removing one could split its
- * waiters over two different files.
+ * waiters over two different files. Since most names are random, 256 files are
+ * shared by all of them. That is safe because nobody holds two locks at once.
  */
 export class FileNameLocks implements NameLocks {
   async acquire(name: string, signal?: AbortSignal): Promise<HeldLock> {
     // The account's home, not $HOME: cooperating processes must agree on it.
     const directory = join(userInfo().homedir, "Library", "Caches", "container-ts", "locks");
     await mkdir(directory, { recursive: true, mode: 0o700 });
+    const bucket = createHash("sha256").update(name).digest("hex").slice(0, 2);
+    const path = join(directory, `${bucket}.lock`);
     const flags = constants.O_RDWR | constants.O_CREAT | constants.O_NONBLOCK | O_EXLOCK;
     for (;;) {
       signal?.throwIfAborted();
       let file: FileHandle;
       try {
-        file = await open(join(directory, `${name}.lock`), flags, 0o600);
+        file = await open(path, flags, 0o600);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EAGAIN") {
           throw error;
