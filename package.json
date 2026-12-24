@@ -1,0 +1,58 @@
+{
+  "name": "@hirokazumiyaji/container-ts",
+  "version": "0.0.0",
+  "description": "Throwaway containers for TypeScript tests on Apple Container and Docker, with zero runtime dependencies",
+  "keywords": [
+    "apple-container",
+    "container",
+    "docker",
+    "integration-testing",
+    "testcontainers",
+    "testing"
+  ],
+  "homepage": "https://github.com/hirokazumiyaji/container-ts#readme",
+  "bugs": "https://github.com/hirokazumiyaji/container-ts/issues",
+  "license": "MIT",
+  "author": "Hirokazu Miyaji",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hirokazumiyaji/container-ts.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.js",
+    "./wait": "./dist/wait/index.js",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "prepack": "pnpm run build",
+    "spec": "node scripts/verify-spec.ts",
+    "spec:traces": "node scripts/generate-traces.ts",
+    "test": "node --test \"test/unit/**/*.test.ts\"",
+    "test:integration": "pnpm run build && node --test \"test/integration/**/*.test.ts\" \"examples/**/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@12.30.1"
+}
