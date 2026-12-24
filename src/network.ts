@@ -6,20 +6,20 @@ import type { Reaper, Registration } from "./reaper/client.ts";
 import { newCreationId, parseLabels, randomName } from "./spec.ts";
 import { checkName } from "./validate.ts";
 
-export interface NetworkOptions {
+export type NetworkOptions = {
   /** Defaults to a random name. */
   readonly name?: string;
   readonly labels?: Readonly<Record<string, string>>;
   /** Cut the network off from the outside; its ports cannot be published. */
   readonly internal?: boolean;
-}
+};
 
-export interface NetworkInfo {
+export type NetworkInfo = {
   readonly id: string;
   readonly name: string;
   readonly createdAt: Date;
   readonly labels: Readonly<Record<string, string>>;
-}
+};
 
 /** A user-defined Docker network, owned by the caller. */
 export class Network implements AsyncDisposable {

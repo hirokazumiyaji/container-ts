@@ -9,7 +9,7 @@ import type { HeldLock, NameLocks } from "../../src/lock.ts";
 import type { BackendKind } from "../../src/options.ts";
 import type { FollowRequest, Runner, RunRequest, RunResult } from "../../src/runner.ts";
 
-export interface FakeContainer {
+export type FakeContainer = {
   readonly id: string;
   readonly name: string;
   readonly image: string;
@@ -19,7 +19,7 @@ export interface FakeContainer {
   readonly createdAt: Date;
   state: ContainerState;
   exitCode: number;
-}
+};
 
 /** A CLI process in flight. */
 export interface PendingCall {
@@ -34,11 +34,11 @@ export interface PendingCall {
   orphan(): void;
 }
 
-interface Reply {
+type Reply = {
   readonly exitCode?: number;
   readonly stdout?: string;
   readonly stderr?: string;
-}
+};
 
 const IMAGE_ID = `sha256:${"1".repeat(64)}`;
 const NEW_IMAGE_ID = `sha256:${"2".repeat(64)}`;

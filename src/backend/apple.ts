@@ -13,7 +13,7 @@ import {
   type StderrRule,
 } from "./dialect.ts";
 
-interface AppleInspect {
+type AppleInspect = {
   id: string;
   configuration: {
     creationDate: string;
@@ -32,7 +32,7 @@ interface AppleInspect {
     exitCode?: number;
     networks: { network: string; ipv4Address: string }[];
   };
-}
+};
 
 const STATES: Readonly<Record<string, ContainerState>> = {
   running: "running",

@@ -12,15 +12,15 @@ export type ContainerState =
   | "stopped"
   | "unknown";
 
-export interface PortBinding {
+export type PortBinding = {
   readonly containerPort: number;
   readonly protocol: Protocol;
   readonly hostIp: string;
   readonly hostPort: number;
-}
+};
 
 /** What `inspect` reports, in one shape for every backend. */
-export interface ContainerInfo {
+export type ContainerInfo = {
   /** Docker: the immutable ID. Apple Container: the name. */
   readonly id: string;
   readonly name: string;
@@ -37,23 +37,23 @@ export interface ContainerInfo {
   readonly labels: Readonly<Record<string, string>>;
   readonly ports: readonly PortBinding[];
   readonly networks: readonly { readonly name: string; readonly ipAddress: string }[];
-}
+};
 
-export interface LogsOptions {
+export type LogsOptions = {
   /** Only this many lines from the end. */
   readonly tail?: number;
   /** Only lines logged since then. Docker only. */
   readonly since?: Date;
   /** Prefix each line with its time. Docker only. */
   readonly timestamps?: boolean;
-}
+};
 
 /** The labels and env file that `create` adds to the caller's options. */
-export interface CreateContext {
+export type CreateContext = {
   readonly name: string;
   readonly labels: Readonly<Record<string, string>>;
   readonly envFile: string | undefined;
-}
+};
 
 /**
  * Everything that differs between two backend CLIs: arguments, output, and
@@ -99,11 +99,11 @@ export interface Dialect {
  * `namesSubject` only applies to lines about the container that was asked
  * for: treating any other "not found" as absence could hide a leak.
  */
-export interface StderrRule {
+export type StderrRule = {
   readonly pattern: RegExp;
   readonly code: ErrorCode;
   readonly namesSubject?: boolean;
-}
+};
 
 export function classifyStderr(
   rules: readonly StderrRule[],

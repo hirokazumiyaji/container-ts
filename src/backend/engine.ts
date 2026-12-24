@@ -9,22 +9,22 @@ import { CREATION_LABEL } from "../labels.ts";
 import type { ContainerInfo, Dialect } from "./dialect.ts";
 
 /** Pins one backend. Serializable, so the reaper acts on the same one. */
-export interface BackendTarget {
+export type BackendTarget = {
   readonly kind: BackendKind;
   readonly binary: string;
   /** Selects the Docker daemon on every call. */
   readonly globalArgs: readonly string[];
   /** The daemon's host, if it is another machine. */
   readonly remoteHost?: string;
-}
+};
 
 /** One particular container or network, as opposed to whatever has its name. */
-export interface Generation {
+export type Generation = {
   readonly name: string;
   readonly creation: string;
   /** The immutable ID, where the backend has one and it is known. */
   readonly id?: string;
-}
+};
 
 export type RemoveOutcome = "removed" | "absent" | "running";
 

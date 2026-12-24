@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 /** One step of a model behavior, and the state the model is in after it. */
-export interface TraceStep {
+export type TraceStep = {
   readonly action: string;
   readonly process?: string;
   /** `"Vacant"`, or `"Occupied <generation> <status>"`. */
@@ -9,7 +9,7 @@ export interface TraceStep {
   readonly lock: string;
   /** The phase of each process, e.g. `"Deleting 1 true"`. */
   readonly phases: Readonly<Record<string, string>>;
-}
+};
 
 export type Trace = readonly TraceStep[];
 

@@ -13,7 +13,7 @@ import {
   type StderrRule,
 } from "./dialect.ts";
 
-interface DockerInspect {
+type DockerInspect = {
   Id: string;
   Name: string;
   Image: string;
@@ -24,7 +24,7 @@ interface DockerInspect {
     Ports: Record<string, { HostIp: string; HostPort: string }[] | null> | null;
     Networks: Record<string, { IPAddress: string }> | null;
   };
-}
+};
 
 const STATES: Readonly<Record<string, ContainerState>> = {
   created: "created",

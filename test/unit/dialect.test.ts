@@ -194,12 +194,12 @@ describe("AppleDialect", () => {
 });
 
 describe("classify", () => {
-  interface Sample {
+  type Sample = {
     command: string;
     subject: string;
     stderr: string;
     code: string;
-  }
+  };
   for (const [dialect, file] of [
     [docker, "docker-29.10.2-stderr.json"],
     [apple, "apple-1.8.0-stderr.json"],

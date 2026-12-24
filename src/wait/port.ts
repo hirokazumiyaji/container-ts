@@ -13,10 +13,10 @@ import {
 const CONNECT_TIMEOUT_MS = 1_000;
 const TCP_LISTEN = "0A";
 
-export interface PortWaitOptions extends WaitOptions {
+export type PortWaitOptions = WaitOptions & {
   /** Skip the check from inside the container. */
   readonly hostOnly?: boolean;
-}
+};
 
 /** Ready once the container accepts TCP connections on `port`. */
 export function forListeningPort(port: PortSpec, options: PortWaitOptions = {}): WaitStrategy {

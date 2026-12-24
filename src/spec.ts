@@ -33,7 +33,7 @@ import {
 } from "./validate.ts";
 
 /** Validated run options. Everything in here is part of `docker run`. */
-export interface CreateSpec {
+export type CreateSpec = {
   readonly image: string;
   readonly platform: string | undefined;
   readonly exposed: readonly ContainerPort[];
@@ -60,15 +60,15 @@ export interface CreateSpec {
   readonly workDir: string | undefined;
   readonly network: string | undefined;
   readonly networkAliases: readonly string[];
-}
+};
 
-export interface RunSpec {
+export type RunSpec = {
   readonly name: string;
   readonly create: CreateSpec;
   readonly files: readonly FileToCopy[];
   readonly pull: PullPolicy;
   readonly reuse: ReuseOptions | undefined;
-}
+};
 
 /** Validate everything that can be judged without knowing the backend. */
 export function parseSpec(

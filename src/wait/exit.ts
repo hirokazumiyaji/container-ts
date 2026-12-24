@@ -9,13 +9,13 @@ import {
   withDeadline,
 } from "./strategy.ts";
 
-export interface ExitWaitOptions extends WaitOptions {
+export type ExitWaitOptions = WaitOptions & {
   /**
    * The only acceptable exit code, 0 by default. `"any"` just waits for the
    * end, which is all that Apple Container releases without exit codes allow.
    */
   readonly exitCode?: number | "any";
-}
+};
 
 /** Ready once a one-shot container, such as a migration, has finished. */
 export function forExit(options: ExitWaitOptions = {}): WaitStrategy {
