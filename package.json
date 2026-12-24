@@ -1,6 +1,6 @@
 {
   "name": "@hirokazumiyaji/container-ts",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Throwaway containers for TypeScript tests on Apple Container and Docker, with zero runtime dependencies",
   "keywords": [
     "apple-container",
@@ -29,7 +29,7 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "access": "public"
+    "registry": "https://npm.pkg.github.com"
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

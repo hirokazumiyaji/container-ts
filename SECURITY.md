@@ -2,8 +2,7 @@
 
 ## Supported versions
 
-Nothing has been released yet, so fixes only go to `main`. After that, the
-latest release is supported.
+Only the latest release is supported.
 
 ## Reporting a vulnerability
 
