@@ -5,21 +5,27 @@ import { type Duplex, PassThrough, type Readable } from "node:stream";
 import { text } from "node:stream/consumers";
 import { pipeline } from "node:stream/promises";
 import { ContainerError } from "../errors.ts";
+import { mergeLines } from "../lines.ts";
 import {
   type ApiCall,
   commandName,
+  type ExecRequest,
+  type FollowRequest,
   ProcessRunner,
+  type Runner,
   type RunRequest,
   type RunResult,
 } from "../runner.ts";
-import { Collector, DEFAULT_MAX_BYTES, transfer } from "../streams.ts";
+import { Collector, DEFAULT_MAX_BYTES, feed, transfer } from "../streams.ts";
 import { demultiplex } from "./frames.ts";
 
 type ApiRequest = Extract<RunRequest, { readonly api: ApiCall }>;
 
 type Reply = {
   readonly status: number;
+  /** The connection itself, if the request asked for one to write input to. */
   readonly body: Readable;
+  readonly socket: Duplex;
 };
 
 /** Gives the CLI one socket as both stdin and stdout, which HTTP can use. */
@@ -63,7 +69,7 @@ class DaemonAgent extends Agent {
 class LostConnection extends Error {}
 
 /** Runs CLI commands, and API calls without a CLI process for each of them. */
-export class DockerRunner {
+export class DockerRunner implements Runner {
   readonly #binary: string;
   readonly #cli: ProcessRunner;
   readonly #agent: DaemonAgent;
@@ -94,11 +100,104 @@ export class DockerRunner {
     }
   }
 
+  async exec(request: ExecRequest): Promise<RunResult> {
+    const { container, command, env, user, workDir, signal, timeoutMs, ...streams } = request;
+    const limits = { ...(signal && { signal }), ...(timeoutMs !== undefined && { timeoutMs }) };
+    const created = await this.run({
+      ...limits,
+      api: {
+        method: "POST",
+        path: `/containers/${container}/exec`,
+        body: {
+          AttachStdin: streams.stdin !== undefined,
+          AttachStdout: true,
+          AttachStderr: true,
+          Cmd: command,
+          Env: Object.entries(env).map(([key, value]) => `${key}=${value}`),
+          User: user,
+          WorkingDir: workDir,
+        },
+      },
+    });
+    if (created.exitCode !== 0) {
+      return created;
+    }
+    const { Id: id } = JSON.parse(created.stdout.toString("utf8")) as { Id: string };
+    const output = await this.run({
+      ...limits,
+      ...streams,
+      api: {
+        method: "POST",
+        path: `/exec/${id}/start`,
+        body: { Detach: false, Tty: false },
+        multiplexed: true,
+      },
+    });
+    if (output.exitCode !== 0) {
+      return output;
+    }
+    const ended = await this.run({
+      ...limits,
+      api: { method: "GET", path: `/exec/${id}/json` },
+    });
+    const { ExitCode: exitCode } = JSON.parse(ended.stdout.toString("utf8")) as {
+      ExitCode: number | null;
+    };
+    if (exitCode === null) {
+      // The output ends by closing the connection, which looks like losing it.
+      throw await this.#explained(new LostConnection("the command is still running"));
+    }
+    return { ...output, exitCode };
+  }
+
+  async *follow(request: FollowRequest): AsyncGenerator<string, void, undefined> {
+    if ("args" in request) {
+      yield* this.#cli.follow(request);
+      return;
+    }
+    request.signal?.throwIfAborted();
+    const { status, body, socket } = await this.#send(request.api, false, request.signal).catch(
+      async (error: unknown) => {
+        request.signal?.throwIfAborted();
+        throw await this.#explained(error);
+      },
+    );
+    if (status >= 300) {
+      const name = commandName(this.#binary, request);
+      const reason = messageOf(await text(body));
+      throw new ContainerError("CLI_FAILED", `${name} failed with code ${status}: ${reason}`);
+    }
+    if (request.background === true) {
+      (socket as Socket).unref();
+    }
+    const outputs = [new PassThrough(), new PassThrough()] as const;
+    const stop = (): void => {
+      body.destroy();
+      outputs.forEach((output) => output.destroy());
+    };
+    const received = receive(body, (source) => demultiplex(source, ...outputs));
+    // Awaited below; a consumer that stops early never gets there.
+    received.catch(stop);
+    try {
+      for await (const line of mergeLines(outputs)) {
+        request.signal?.throwIfAborted();
+        yield line as string;
+      }
+      request.signal?.throwIfAborted();
+      await received;
+    } catch (error) {
+      throw await this.#explained(error);
+    } finally {
+      stop();
+    }
+  }
+
   async #exchange(request: ApiRequest, signal: AbortSignal): Promise<RunResult> {
-    const { api } = request;
-    const { status, body } = await this.#send(api, signal);
+    const { api, stdin } = request;
+    const { status, body } = await this.#send(api, stdin !== undefined, signal);
     const out = new PassThrough();
     const err = request.mergeStderr === true ? out : new PassThrough();
+    let over = false;
     try {
       if (status >= 300) {
         const stderr = Buffer.from(messageOf(await text(body)));
@@ -109,9 +208,19 @@ export class DockerRunner {
       const stderr = new Collector(limit);
       if (api.multiplexed === true) {
         await Promise.all([
-          receive(body, (source) => demultiplex(source, out, err)),
+          receive(body, (source) => demultiplex(source, out, err)).then(() => {
+            over = true;
+            body.destroy();
+          }),
           transfer(out, request.stdout, stdout),
           err !== out && transfer(err, request.stderr, stderr),
+          stdin !== undefined &&
+            feed(stdin, body as Duplex).catch((error: unknown) => {
+              // The command may end without reading all of its input.
+              if (!over) {
+                throw error;
+              }
+            }),
         ]);
       } else {
         await receive(body, async (source) => {
@@ -147,7 +256,12 @@ export class DockerRunner {
     });
   }
 
-  #send({ method, path, body }: ApiCall, signal: AbortSignal): Promise<Reply> {
+  /** With `upgrade`, the connection stays open for input after the request. */
+  #send(
+    { method, path, body }: ApiCall,
+    upgrade: boolean,
+    signal: AbortSignal | undefined,
+  ): Promise<Reply> {
     const payload = body && JSON.stringify(body);
     return new Promise((resolve, reject) => {
       const request = httpRequest({
@@ -155,16 +269,25 @@ export class DockerRunner {
         host: "docker",
         method,
         path,
-        signal,
+        ...(signal && { signal }),
         headers: {
           ...(payload && {
             "Content-Type": "application/json",
             "Content-Length": Buffer.byteLength(payload),
           }),
+          ...(upgrade && { Connection: "Upgrade", Upgrade: "tcp" }),
         },
       });
       request.once("response", (response) => {
-        resolve({ status: response.statusCode!, body: response });
+        resolve({ status: response.statusCode!, body: response, socket: response.socket });
+      });
+      request.once("upgrade", (response, socket, head) => {
+        socket.unshift(head);
+        // The request is over for the HTTP client, which ignores the signal now.
+        signal?.addEventListener("abort", () => socket.destroy(signal.reason as Error), {
+          once: true,
+        });
+        resolve({ status: response.statusCode!, body: socket, socket });
       });
       request.on("error", (cause) => reject(new LostConnection(cause.message, { cause })));
       request.end(payload);
