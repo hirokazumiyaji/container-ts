@@ -3,7 +3,14 @@ import { request as httpsRequest, type RequestOptions } from "node:https";
 import { invalidConfig } from "../errors.ts";
 import type { PortSpec } from "../options.ts";
 import { parsePort } from "../ports.ts";
-import { checkWaitOptions, poll, type WaitOptions, type WaitStrategy } from "./strategy.ts";
+import { checkPositive } from "../validate.ts";
+import {
+  checkWaitOptions,
+  poll,
+  requireDeclared,
+  type WaitOptions,
+  type WaitStrategy,
+} from "./strategy.ts";
 
 const REQUEST_TIMEOUT_MS = 3_000;
 const MAX_BODY_BYTES = 64 * 1024;
@@ -33,14 +40,21 @@ export function forHttp(path: string, options: HttpWaitOptions = {}): WaitStrate
   if (options.port !== undefined && parsePort("forHttp port", options.port).protocol !== "tcp") {
     throw invalidConfig("forHttp port", "must be a TCP port");
   }
+  const what = `forHttp(${path})`;
+  const requestTimeoutMs = checkPositive(
+    "forHttp requestTimeoutMs",
+    options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS,
+  );
   const { status = (code: number) => code >= 200 && code < 300 } = options;
   const accepts = typeof status === "number" ? (code: number) => code === status : status;
 
   return {
+    validate: (_backend, ports) => requireDeclared(what, options.port, ports),
     waitUntilReady: (container, signal) =>
-      poll(`forHttp(${path})`, container, signal, options, async (deadline) => {
+      poll(what, container, signal, options, async (deadline) => {
         const { host, port } = await container.endpoint(options.port, { signal: deadline });
-        const response = await send(host, port, path, options, deadline);
+        const limit = AbortSignal.any([deadline, AbortSignal.timeout(requestTimeoutMs)]);
+        const response = await send(host, port, path, options, limit);
         if (!accepts(response.status)) {
           throw new Error(`unexpected status ${response.status}`);
         }
@@ -56,14 +70,13 @@ function send(
   options: HttpWaitOptions,
   signal: AbortSignal,
 ): Promise<{ status: number; body: string }> {
-  const timeout = AbortSignal.timeout(options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS);
   const settings: RequestOptions = {
     host,
     port,
     path,
     method: options.method ?? "GET",
     headers: options.headers ?? {},
-    signal: AbortSignal.any([signal, timeout]),
+    signal,
     // Do not keep a pool of connections to a container that may go away.
     agent: false,
     ...(typeof options.tls === "object" && options.tls),

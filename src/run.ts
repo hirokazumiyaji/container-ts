@@ -7,6 +7,7 @@ import { CliError, ContainerError, invalidConfig, StartupError } from "./errors.
 import { keepsResources } from "./keep.ts";
 import { CREATION_LABEL, MANAGED_LABEL, REUSE_GROUP_LABEL, REUSE_LABEL } from "./labels.ts";
 import type { RunOptions } from "./options.ts";
+import { portKey } from "./ports.ts";
 import type { Reaper, Registration } from "./reaper/client.ts";
 import { fingerprint, newCreationId, parseSpec, type RunSpec } from "./spec.ts";
 
@@ -33,7 +34,8 @@ export async function runContainer(
   const { engine } = context;
   const signal = options.signal ?? NEVER;
   const spec = parseSpec(image, options, context.platform);
-  options.waitFor?.validate?.(engine.dialect.kind);
+  const ports = [...spec.create.exposed, ...spec.create.published].map(portKey);
+  options.waitFor?.validate?.(engine.dialect.kind, ports);
   engine.dialect.check(spec);
   await requireBindSources(spec);
   await ensureImage(engine, spec, signal);

@@ -1,7 +1,8 @@
 import type { Container } from "../container.ts";
 import { delay } from "../delay.ts";
 import { ContainerError, type ErrorCode, invalidConfig } from "../errors.ts";
-import type { BackendKind } from "../options.ts";
+import type { BackendKind, PortSpec } from "../options.ts";
+import { parsePort, portKey } from "../ports.ts";
 
 /** What a strategy may use of a container. */
 export type WaitTarget = Pick<
@@ -13,8 +14,11 @@ export type WaitTarget = Pick<
 export interface WaitStrategy {
   /** Set if readiness means that the container has stopped. */
   readonly expectsExit?: boolean;
-  /** Reject a configuration that cannot work, before anything is created. */
-  validate?(backend: BackendKind): void;
+  /**
+   * Reject a configuration that cannot work, before anything is created.
+   * `ports` are those of `exposedPorts` and `publishedPorts`, as `"6379/tcp"`.
+   */
+  validate?(backend: BackendKind, ports: readonly string[]): void;
   /**
    * Resolve once the container is ready, reject if it cannot become ready or
    * time runs out. Must stop and reject when `signal` is aborted.
@@ -49,6 +53,20 @@ export function checkWaitOptions(options: WaitOptions): void {
     if (value !== undefined && !(Number.isFinite(value) && value > 0)) {
       throw invalidConfig(`wait ${option}`, "must be a positive number");
     }
+  }
+}
+
+/** A port the container does not declare is never reachable. */
+export function requireDeclared(
+  what: string,
+  port: PortSpec | undefined,
+  ports: readonly string[],
+): void {
+  if (port === undefined && !ports.some((declared) => declared.endsWith("/tcp"))) {
+    throw invalidConfig(what, "exposedPorts lists no TCP port");
+  }
+  if (port !== undefined && !ports.includes(portKey(parsePort(what, port)))) {
+    throw invalidConfig(what, `port ${port} is not listed in exposedPorts`);
   }
 }
 

@@ -20,7 +20,7 @@ import {
   type WaitTarget,
 } from "../../src/wait/index.ts";
 import { createRedactor } from "../../src/redact.ts";
-import { hasListener } from "../../src/wait/port.ts";
+import { findListener } from "../../src/wait/port.ts";
 
 const HEADER = "  sl  local_address rem_address   st";
 const LISTENING_6379 = `${HEADER}\n   0: 00000000:18EB 00000000:0000 0A 00000000:00000000`;
@@ -137,9 +137,26 @@ describe("every polling strategy", () => {
     await assert.rejects(waiting, (error) => error === reason);
   });
 
+  it("does not wait for a check that hangs", async () => {
+    const hangs = (): Promise<boolean> => new Promise(() => {});
+    // Something else has to keep the process alive, like a client's socket.
+    const alive = setInterval(() => {}, 1_000);
+    try {
+      await assert.rejects(wait(forFunc(hangs, FAST), new FakeTarget()), hasCode("TIMEOUT"));
+      const reason = new Error("test is over");
+      const controller = new AbortController();
+      const waiting = forFunc(hangs).waitUntilReady(new FakeTarget(), controller.signal);
+      setTimeout(() => controller.abort(reason), 50);
+      await assert.rejects(waiting, (error) => error === reason);
+    } finally {
+      clearInterval(alive);
+    }
+  });
+
   it("rejects invalid limits", () => {
     assert.throws(() => forFunc(() => true, { timeoutMs: 0 }), hasCode("INVALID_CONFIG"));
     assert.throws(() => forLog("x", { intervalMs: Number.NaN }), hasCode("INVALID_CONFIG"));
+    assert.throws(() => forHttp("/", { requestTimeoutMs: -1 }), hasCode("INVALID_CONFIG"));
   });
 });
 
@@ -212,30 +229,90 @@ describe("forListeningPort", () => {
     await assert.rejects(wait(forListeningPort(6379, FAST), new FakeTarget()), /ECONNREFUSED/);
   });
 
+  it("tells why a port that accepts connections is not ready", async (t) => {
+    const target = new FakeTarget();
+    target.address = await listen(t);
+    target.onExec = () => ({ stdout: HEADER });
+    await assert.rejects(
+      wait(forListeningPort(6379, FAST), target),
+      /last error: nothing listens on port 6379 inside the container$/,
+    );
+    target.onExec = () => ({ stdout: LISTENING_6379.replace("00000000:18EB", "0100007F:18EB") });
+    await assert.rejects(
+      wait(forListeningPort(6379, FAST), target),
+      /port 6379 is only bound to the loopback address/,
+    );
+  });
+
+  it("does not confuse the first TCP port with a UDP port of the same number", async (t) => {
+    const target = new FakeTarget();
+    target.address = await listen(t);
+    const binding = { hostIp: "127.0.0.1", hostPort: target.address.port };
+    target.info = {
+      state: "running",
+      ports: [
+        { containerPort: 53, protocol: "udp", ...binding },
+        { containerPort: 6379, protocol: "tcp", ...binding },
+      ],
+    };
+    await wait(forExposedPort(FAST), target);
+  });
+
+  it("rejects a port that is not declared before anything is created", () => {
+    const declared = ["53/udp", "6379/tcp"];
+    for (const strategy of [
+      forListeningPort(6379),
+      forListeningPort("6379/tcp"),
+      forExposedPort(),
+      forHttp("/"),
+      forHttp("/", { port: 6379 }),
+      forAll([forListeningPort(6379)]),
+    ]) {
+      strategy.validate!("docker", declared);
+      assert.throws(() => strategy.validate!("docker", ["53/udp"]), hasCode("INVALID_CONFIG"));
+    }
+    assert.throws(() => forListeningPort(53).validate!("docker", declared), /not listed/);
+  });
+
   it("rejects UDP", () => {
     assert.throws(() => forListeningPort("53/udp"), hasCode("INVALID_CONFIG"));
   });
 });
 
-describe("hasListener", () => {
+describe("findListener", () => {
   const row = (address: string, state = "0A"): string =>
     `${HEADER}\n   0: ${address} 00000000:0000 ${state} 00000000:00000000`;
 
   it("finds listeners that are reachable from outside", () => {
-    assert.equal(hasListener(row("00000000:18EB"), 6379), true);
-    assert.equal(hasListener(row("00000000000000000000000000000000:18EB"), 6379), true);
-    assert.equal(hasListener(row("020011AC:18EB"), 6379), true);
+    for (const address of [
+      "00000000",
+      "020011AC",
+      "00000000000000000000000000000000",
+      "0000000000000000FFFF0000020011AC",
+    ]) {
+      assert.equal(findListener(row(`${address}:18EB`), 6379), "reachable", address);
+    }
+    const both = `${row("0100007F:18EB")}\n   1: 020011AC:18EB 00000000:0000 0A`;
+    assert.equal(findListener(both, 6379), "reachable");
   });
 
-  it("ignores other ports, other states, and loopback listeners", () => {
-    assert.equal(hasListener(row("00000000:18EB"), 80), false);
-    assert.equal(hasListener(row("00000000:18EB", "01"), 6379), false);
-    assert.equal(hasListener(row("0100007F:18EB"), 6379), false);
-    assert.equal(hasListener(row("00000000000000000000000001000000:18EB"), 6379), false);
+  it("ignores other ports and other states", () => {
+    assert.equal(findListener(row("00000000:18EB"), 80), "none");
+    assert.equal(findListener(row("00000000:18EB", "01"), 6379), "none");
+  });
+
+  it("recognizes loopback listeners", () => {
+    for (const address of [
+      "0100007F",
+      "00000000000000000000000001000000",
+      "0000000000000000FFFF00000100007F",
+    ]) {
+      assert.equal(findListener(row(`${address}:18EB`), 6379), "loopback", address);
+    }
   });
 
   it("cannot tell without a table", () => {
-    assert.equal(hasListener("", 6379), undefined);
+    assert.equal(findListener("", 6379), "unknown");
   });
 });
 
@@ -352,7 +429,7 @@ describe("forHealthcheck", () => {
     await assert.rejects(wait(forHealthcheck(FAST), target), hasCode("WAIT_FAILED"));
     target.info = { state: "running" };
     await assert.rejects(wait(forHealthcheck(FAST), target), hasCode("INVALID_CONFIG"));
-    assert.throws(() => forHealthcheck().validate!("apple"), hasCode("UNSUPPORTED_CAPABILITY"));
+    assert.throws(() => forHealthcheck().validate!("apple", []), hasCode("UNSUPPORTED_CAPABILITY"));
   });
 });
 
@@ -395,7 +472,7 @@ describe("compositions", () => {
 
   it("pass on validation, and reject what cannot be combined", () => {
     const nested = forAll([forAny([forHealthcheck()])]);
-    assert.throws(() => nested.validate!("apple"), hasCode("UNSUPPORTED_CAPABILITY"));
+    assert.throws(() => nested.validate!("apple", []), hasCode("UNSUPPORTED_CAPABILITY"));
     assert.throws(() => forAll([]), hasCode("INVALID_CONFIG"));
     assert.throws(() => forAny([forExit()]), hasCode("INVALID_CONFIG"));
   });
