@@ -40,3 +40,9 @@ runners cannot.
 
 Keep them small, use imperative commit subjects, and say which backends you
 tested.
+
+## Releases
+
+Set the version in `package.json` and `CHANGELOG.md` with a pull request. After
+merging it, push a tag such as `v0.1.0`. Once CI has passed for the tag,
+`release.yml` publishes the package to npm.

@@ -26,23 +26,6 @@ are [specified and model-checked](docs/design.md#formal-specifications).
 
 ## Installation
 
-The package is on GitHub Packages, which wants a token even for public
-packages. Create a
-[personal access token (classic)](https://github.com/settings/tokens/new?scopes=read:packages)
-with the scope `read:packages`, and add it to the `.npmrc` in your home
-directory:
-
-```ini
-//npm.pkg.github.com/:_authToken=TOKEN
-```
-
-Then tell your project where to find the package, in an `.npmrc` next to its
-`package.json`:
-
-```ini
-@hirokazumiyaji:registry=https://npm.pkg.github.com
-```
-
 ```sh
 npm install --save-dev @hirokazumiyaji/container-ts
 ```
