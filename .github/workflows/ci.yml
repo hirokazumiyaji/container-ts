@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 # Pull requests run untrusted code here. The runner is thrown away, the token
 # can only read, and checkouts do not leave it behind for that code to find.
