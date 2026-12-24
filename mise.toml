@@ -1,0 +1,6 @@
+[tools]
+node = "26"
+pnpm = "12.30.1"
+# `quint verify` drives Apalache/TLC, which run on the JVM.
+java = "temurin-jre-21"
+"npm:@informalsystems/quint" = "0.35.0"
