@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { describe, it } from "node:test";
+import { promisify } from "node:util";
 import { Client } from "../../src/client.ts";
 import { cleanup, type ErrorCode, isContainerError } from "../../src/index.ts";
 import { forExit, forListeningPort } from "../../src/wait/index.ts";
@@ -75,5 +77,23 @@ describe("docker", { skip: !available, concurrency: 4, timeout: 300_000 }, () =>
     assert.ok(!candidates.includes("bridge"));
     await container.terminate();
     await network.remove();
+  });
+
+  it("disowns what runs from an image committed from a container", async (t) => {
+    const docker = async (...args: string[]): Promise<string> =>
+      (await promisify(execFile)("docker", args)).stdout.trim();
+    const group = `containerts-it-${randomBytes(4).toString("hex")}`;
+    const shared = await client.run(ALPINE, { ...sleeping, name: group, reuse: { group } });
+    await docker("commit", shared.name, group);
+    const byHand = await docker("run", "--detach", group);
+    const own = await client.run(group);
+    t.after(async () => {
+      await Promise.all([shared.terminate(), own.terminate(), docker("rm", "--force", byHand)]);
+      await docker("rmi", group);
+    });
+    assert.deepEqual(await client.pruneReuseGroup(group, { dryRun: true }), [shared.name]);
+    assert.deepEqual(await client.pruneReuseGroup(group), [shared.name]);
+    assert.equal((await own.inspect()).state, "running");
+    assert.equal(await docker("inspect", "--format", "{{.State.Status}}", byHand), "running");
   });
 });

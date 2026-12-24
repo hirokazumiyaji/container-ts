@@ -59,7 +59,12 @@ async function pruneContainers(
     options.signal?.throwIfAborted();
     const info = await engine.inspect(address, options.signal);
     const creation = info?.labels[CREATION_LABEL];
-    if (info === undefined || creation === undefined || !selects(info)) {
+    if (
+      info === undefined ||
+      creation === undefined ||
+      info.labels[MANAGED_LABEL] !== info.name ||
+      !selects(info)
+    ) {
       return undefined;
     }
     if (options.dryRun === true) {
@@ -82,7 +87,7 @@ async function pruneNetworks(
   isOld: (network: { createdAt: Date }) => boolean,
   options: PruneOptions,
 ): Promise<string[]> {
-  const filter = `label=${MANAGED_LABEL}=true`;
+  const filter = `label=${MANAGED_LABEL}`;
   const ids = await lines(engine, ["network", "ls", "--no-trunc", "--quiet", "--filter", filter]);
   return forEachCandidate(ids, async (id) => {
     options.signal?.throwIfAborted();

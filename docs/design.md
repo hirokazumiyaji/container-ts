@@ -63,6 +63,10 @@ Apple Container has no such API: its CLI talks to private XPC services.
 
 ### Identity
 
+A container belongs to the library if its label holds its own name. The label
+alone is not enough: `docker commit` copies the labels of a container into the
+image, which passes them on to whatever is run from it, by whomever.
+
 Docker containers have immutable IDs, and a delete by ID cannot hit anything
 else. Apple Container only has names, and a name may be taken over between
 looking at a container and deleting it.

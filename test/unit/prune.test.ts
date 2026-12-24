@@ -43,6 +43,22 @@ for (const kind of ["docker", "apple"] as const) {
       assert.equal(backend.containers.size, 3);
     });
 
+    it("spares what somebody runs from an image committed from a container", async () => {
+      const backend = await setUp(kind);
+      for (const name of ["stopped", "shared"]) {
+        const { labels, ...container } = backend.containers.get(name)!;
+        backend.containers.set(`by-hand-${name}`, {
+          ...container,
+          id: name.padEnd(64, "0"),
+          name: `by-hand-${name}`,
+          labels: { ...labels },
+        });
+      }
+      assert.deepEqual(await prune(backend.engine(), {}), ["stopped"]);
+      assert.deepEqual(await pruneReuseGroup(backend.engine(), "suite", {}), ["shared"]);
+      assert.equal(backend.containers.size, 4);
+    });
+
     it("reports failures after trying everything", async () => {
       const backend = await setUp(kind);
       backend.failures.set(kind === "docker" ? "rm" : "delete", "Error: disk full");

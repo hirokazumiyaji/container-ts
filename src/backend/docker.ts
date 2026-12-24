@@ -217,7 +217,7 @@ export class DockerDialect implements Dialect {
   }
 
   listArgs(): string[] {
-    const filter = `label=${MANAGED_LABEL}=true`;
+    const filter = `label=${MANAGED_LABEL}`;
     return ["ps", "--all", "--no-trunc", "--format", "{{.ID}}", "--filter", filter];
   }
 

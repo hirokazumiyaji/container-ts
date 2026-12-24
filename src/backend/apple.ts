@@ -217,7 +217,7 @@ export class AppleDialect implements Dialect {
 
   parseList(output: string): string[] {
     return (JSON.parse(output) as AppleInspect[])
-      .filter(({ configuration }) => configuration.labels[MANAGED_LABEL] === "true")
+      .filter(({ configuration }) => MANAGED_LABEL in configuration.labels)
       .map(({ id }) => id);
   }
 

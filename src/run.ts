@@ -240,7 +240,7 @@ function requireMatch(
   const mismatch = (reason: string): ContainerError =>
     new ContainerError("REUSE_MISMATCH", `cannot reuse container ${found.name}: ${reason}`);
   const actual = found.labels[REUSE_LABEL];
-  if (actual === undefined) {
+  if (actual === undefined || actual === "") {
     throw mismatch("it was not created as a shared container");
   }
   if (actual !== expected.fingerprint) {
@@ -292,10 +292,11 @@ async function requireSources(spec: RunSpec): Promise<void> {
 
 function labels(spec: RunSpec, generation: Generation): Record<string, string> {
   return {
-    [MANAGED_LABEL]: "true",
+    [MANAGED_LABEL]: generation.name,
     [CREATION_LABEL]: generation.creation,
-    ...(spec.reuse !== undefined && { [REUSE_LABEL]: fingerprint(spec) }),
-    ...(spec.reuse?.group !== undefined && { [REUSE_GROUP_LABEL]: spec.reuse.group }),
+    // Empty rather than absent, to override what the image may pass on.
+    [REUSE_LABEL]: spec.reuse === undefined ? "" : fingerprint(spec),
+    [REUSE_GROUP_LABEL]: spec.reuse?.group ?? "",
   };
 }
 
