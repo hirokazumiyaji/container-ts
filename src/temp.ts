@@ -47,3 +47,16 @@ async function sweep(): Promise<void> {
       }),
   );
 }
+
+/**
+ * Hand environment variables to a CLI by file: a command line is visible to
+ * every local user, and passing them through the CLI's own environment would
+ * let names such as DOCKER_HOST change what the CLI does.
+ */
+export async function withEnvFile<T>(
+  env: Readonly<Record<string, string>>,
+  use: (path: string | undefined) => Promise<T>,
+): Promise<T> {
+  const lines = Object.entries(env).map(([key, value]) => `${key}=${value}\n`);
+  return lines.length === 0 ? use(undefined) : withPrivateFile(lines.join(""), 0o600, use);
+}

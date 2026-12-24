@@ -148,10 +148,31 @@ describe("ProcessRunner.follow", () => {
   });
 });
 
+describe("ProcessRunner.exec", () => {
+  it("passes options as flags, and variables by file", async () => {
+    const shell = new ProcessRunner("/bin/sh", ["-c", 'echo "$0" "$@"; cat "$3"']);
+    const { stdout } = await shell.exec({
+      container: "db",
+      command: ["ls", "-la"],
+      env: { TOKEN: "hunter2" },
+      user: "app",
+      workDir: "/srv",
+      stdin: "",
+    });
+    assert.match(
+      stdout.toString(),
+      /^exec --interactive --env-file \S+ --user app --workdir \/srv db ls -la\nTOKEN=hunter2\n$/,
+    );
+  });
+});
+
 describe("commandName", () => {
   it("names the command without its operands", () => {
-    assert.equal(commandName("/usr/bin/docker", ["run", "--name", "x"]), "docker run");
-    assert.equal(commandName("docker", ["image", "inspect", "x"]), "docker image inspect");
+    assert.equal(commandName("/usr/bin/docker", { args: ["run", "--name", "x"] }), "docker run");
+    assert.equal(
+      commandName("docker", { args: ["image", "inspect", "x"] }),
+      "docker image inspect",
+    );
   });
 });
 

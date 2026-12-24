@@ -1,14 +1,17 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { Socket } from "node:net";
 import { basename } from "node:path";
-import { Readable, type Writable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import type { Readable, Writable } from "node:stream";
 import { ContainerError } from "./errors.ts";
 import { mergeLines } from "./lines.ts";
+import { Collector, DEFAULT_MAX_BYTES, feed, transfer } from "./streams.ts";
+import { withEnvFile } from "./temp.ts";
 
-/** One finite invocation of a backend CLI. */
-export type RunRequest = {
-  readonly args: readonly string[];
+/** What to ask a backend for: a command of its CLI. */
+export type Operation = { readonly args: readonly string[] };
+
+/** One finite operation. */
+export type RunRequest = Operation & {
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly stdin?: string | Uint8Array | Readable;
@@ -33,22 +36,31 @@ export type RunResult = {
   readonly truncated: boolean;
 };
 
-export type FollowRequest = {
-  readonly args: readonly string[];
+export type FollowRequest = Operation & {
   readonly signal?: AbortSignal;
   /** Do not keep this process alive for the stream. */
   readonly background?: boolean;
 };
 
+/** A command to run in a container. */
+export type ExecRequest = {
+  readonly container: string;
+  readonly command: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+  readonly user?: string;
+  readonly workDir?: string;
+} & Pick<RunRequest, "timeoutMs" | "signal" | "stdin" | "stdout" | "stderr" | "maxBytes">;
+
 /** The boundary to the backend CLI, and the seam for tests. */
 export interface Runner {
   /** Resolves for any exit code; rejects if there is no exit code to report. */
   run(request: RunRequest): Promise<RunResult>;
+  /** Like `run`, with the result of the command inside the container. */
+  exec(request: ExecRequest): Promise<RunResult>;
   /** Yields stdout and stderr lines until the CLI exits. */
   follow(request: FollowRequest): AsyncGenerator<string, void, undefined>;
 }
 
-const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
 /** How long a descendant may hold the output pipes open after the CLI exited. */
 const DRAIN_MS = 1_000;
 
@@ -65,30 +77,6 @@ exec 2>/dev/null
 wait "$cli"; status=$?
 kill "$watcher"
 exit "$status"`;
-
-class Collector {
-  readonly #limit: number;
-  readonly #chunks: Buffer[] = [];
-  #size = 0;
-  truncated = false;
-
-  constructor(limit: number) {
-    this.#limit = limit;
-  }
-
-  readonly add = (chunk: Buffer): void => {
-    const kept = chunk.subarray(0, this.#limit - this.#size);
-    this.truncated ||= kept.length < chunk.length;
-    if (kept.length > 0) {
-      this.#chunks.push(kept);
-      this.#size += kept.length;
-    }
-  };
-
-  bytes(): Buffer {
-    return Buffer.concat(this.#chunks);
-  }
-}
 
 export class ProcessRunner implements Runner {
   readonly #binary: string;
@@ -109,7 +97,7 @@ export class ProcessRunner implements Runner {
         ...(request.inherit === undefined ? [] : [request.inherit]),
       ],
     });
-    const exit = this.#exit(child, request.args);
+    const exit = this.#exit(child, request);
 
     const limit = request.maxBytes ?? DEFAULT_MAX_BYTES;
     const stdout = new Collector(limit);
@@ -133,7 +121,7 @@ export class ProcessRunner implements Runner {
       request.timeoutMs === undefined
         ? undefined
         : setTimeout(() => {
-            const what = `${commandName(this.#binary, request.args)} did not finish`;
+            const what = `${commandName(this.#binary, request)} did not finish`;
             stop(new ContainerError("TIMEOUT", `${what} within ${request.timeoutMs}ms`));
           }, request.timeoutMs);
     // A broken sink or source makes the rest of the command pointless.
@@ -157,13 +145,31 @@ export class ProcessRunner implements Runner {
     }
   }
 
+  async exec(request: ExecRequest): Promise<RunResult> {
+    const { container, command, env, user, workDir, ...rest } = request;
+    return withEnvFile(env, (envFile) =>
+      this.run({
+        ...rest,
+        args: [
+          "exec",
+          ...(rest.stdin === undefined ? [] : ["--interactive"]),
+          ...(envFile === undefined ? [] : ["--env-file", envFile]),
+          ...(user === undefined ? [] : ["--user", user]),
+          ...(workDir === undefined ? [] : ["--workdir", workDir]),
+          container,
+          ...command,
+        ],
+      }),
+    );
+  }
+
   async *follow(request: FollowRequest): AsyncGenerator<string, void, undefined> {
     request.signal?.throwIfAborted();
     const command = [this.#binary, ...this.#globalArgs, ...request.args];
     const child = spawn("/bin/sh", ["-c", FOLLOW_SCRIPT, "sh", ...command], {
       stdio: ["ignore", "pipe", "pipe", "pipe"],
     });
-    const exit = this.#exit(child, request.args);
+    const exit = this.#exit(child, request);
     // Awaited below; a consumer that stops early never gets there.
     exit.catch(() => {});
     const [, stdout, stderr, lifeline] = child.stdio as [null, Socket, Socket, Socket, undefined];
@@ -185,7 +191,7 @@ export class ProcessRunner implements Runner {
       const exitCode = await exit;
       request.signal?.throwIfAborted();
       if (exitCode !== 0) {
-        const name = commandName(this.#binary, request.args);
+        const name = commandName(this.#binary, request);
         throw new ContainerError("CLI_FAILED", `${name} exited with code ${exitCode}: ${last}`);
       }
     } finally {
@@ -195,10 +201,10 @@ export class ProcessRunner implements Runner {
   }
 
   /** Resolves once the CLI exited and its output was drained. */
-  #exit(child: ChildProcess, args: readonly string[]): Promise<number> {
+  #exit(child: ChildProcess, request: Operation): Promise<number> {
     return new Promise((resolve, reject) => {
       child.once("error", (error: NodeJS.ErrnoException) => {
-        const command = commandName(this.#binary, args);
+        const command = commandName(this.#binary, request);
         reject(
           new ContainerError("BACKEND_UNAVAILABLE", `cannot start ${command}: ${error.message}`, {
             cause: error,
@@ -218,32 +224,8 @@ export class ProcessRunner implements Runner {
   }
 }
 
-/** Names an invocation in diagnostics without its potentially secret operands. */
-export function commandName(binary: string, args: readonly string[]): string {
+/** Names an operation in diagnostics without its potentially secret operands. */
+export function commandName(binary: string, { args }: Operation): string {
   const grouped = ["context", "image", "network", "system"].includes(args[0]!);
   return [basename(binary), ...args.slice(0, grouped ? 2 : 1)].join(" ");
-}
-
-async function transfer(
-  source: Readable,
-  sink: Writable | undefined,
-  collector: Collector,
-): Promise<void> {
-  if (sink !== undefined) {
-    await pipeline(source, sink, { end: false });
-    return;
-  }
-  source.on("data", collector.add);
-}
-
-async function feed(input: string | Uint8Array | Readable, stdin: Writable): Promise<void> {
-  try {
-    // A string or Uint8Array is one chunk, not an iterable of characters.
-    await pipeline(input instanceof Readable ? input : Readable.from([input]), stdin);
-  } catch (error) {
-    // The command may exit without reading all of its input.
-    if (!["EPIPE", "ERR_STREAM_PREMATURE_CLOSE"].includes((error as NodeJS.ErrnoException).code!)) {
-      throw error;
-    }
-  }
 }
