@@ -7,7 +7,14 @@ import { Engine } from "../../src/backend/engine.ts";
 import { CREATION_LABEL } from "../../src/labels.ts";
 import type { HeldLock, NameLocks } from "../../src/lock.ts";
 import type { BackendKind } from "../../src/options.ts";
-import type { FollowRequest, Runner, RunRequest, RunResult } from "../../src/runner.ts";
+import type {
+  ExecRequest,
+  FollowRequest,
+  Operation,
+  Runner,
+  RunRequest,
+  RunResult,
+} from "../../src/runner.ts";
 
 export type FakeContainer = {
   readonly id: string;
@@ -23,14 +30,16 @@ export type FakeContainer = {
 
 /** A CLI process in flight. */
 export interface PendingCall {
-  readonly request: RunRequest;
+  readonly args: readonly string[];
+  /** The descriptor that the process inherits. */
+  readonly inherit: RunRequest["inherit"];
   /**
-   * Perform the CLI's next backend operation. `run` has two, create and
+   * Perform the next backend operation. `run` has two, create and
    * start; every other command has one. The caller gets its result after the
    * last one.
    */
   advance(fails?: boolean): void;
-  /** The caller was killed. The CLI goes on, but nobody receives its result. */
+  /** The caller was killed. The call goes on, but nobody receives its result. */
   orphan(): void;
 }
 
@@ -49,18 +58,17 @@ const FLAGS_WITHOUT_VALUE = new Set(
 );
 
 /**
- * An in-memory backend that speaks the CLI dialect of Docker or Apple
- * Container. Its error texts were recorded from Docker 29.10.2 and Apple
- * Container 1.8.0.
+ * An in-memory backend that speaks the dialect of Docker or Apple Container.
+ * Its error texts were recorded from Docker 29.10.2 and Apple Container 1.8.0.
  */
 export class FakeBackend {
   readonly kind: BackendKind;
   readonly containers: Map<string, FakeContainer> = new Map();
   readonly images: Map<string, string> = new Map([["redis:7", IMAGE_ID]]);
-  /** Every command line that was run, for assertions. */
+  /** Every command that was run, for assertions. */
   readonly calls: string[][] = [];
   /** Answers `exec`; the default succeeds without output. */
-  onExec: (args: readonly string[], request: RunRequest) => Reply | Promise<Reply> = () => ({});
+  onExec: (request: ExecRequest) => Reply | Promise<Reply> = () => ({});
   /** Fail matching commands with this stderr, before they do anything. */
   readonly failures: Map<string, string> = new Map();
   /** What `cp` copied into containers, by path. */
@@ -82,23 +90,21 @@ export class FakeBackend {
   }
 
   runner(onCall?: (call: PendingCall) => void): Runner {
-    return {
-      run: (request) => {
-        this.calls.push([...request.args]);
-        return new Promise((resolve, reject) => {
-          const call = this.#call(request, resolve, reject);
-          if (onCall === undefined) {
+    const start = (request: RunRequest | ExecRequest): Promise<RunResult> =>
+      new Promise((resolve, reject) => {
+        const args = commandLine(request);
+        this.calls.push(args);
+        const call = this.#call(request, args, resolve, reject);
+        if (onCall === undefined) {
+          call.advance();
+          if (args[0] === "run") {
             call.advance();
-            if (request.args[0] === "run") {
-              call.advance();
-            }
-          } else {
-            onCall(call);
           }
-        });
-      },
-      follow: (request) => this.#follow(request),
-    };
+        } else {
+          onCall(call);
+        }
+      });
+    return { run: start, exec: start, follow: (request) => this.#follow(request) };
   }
 
   /** The `docker tag` or registry update that makes a tag point elsewhere. */
@@ -111,7 +117,8 @@ export class FakeBackend {
   }
 
   #call(
-    request: RunRequest,
+    request: RunRequest | ExecRequest,
+    args: readonly string[],
     resolve: (result: RunResult) => void,
     reject: (error: unknown) => void,
   ): PendingCall {
@@ -133,7 +140,8 @@ export class FakeBackend {
       });
     };
     return {
-      request,
+      args,
+      inherit: "inherit" in request ? request.inherit : undefined,
       orphan: () => {
         orphaned = true;
       },
@@ -141,15 +149,15 @@ export class FakeBackend {
         if (done) {
           return;
         }
-        const failure = this.failures.get(request.args[0]!);
+        const failure = this.failures.get(args[0]!);
         if (failure !== undefined) {
           reply({ exitCode: 1, stderr: failure });
-        } else if (request.args[0] === "exec") {
-          Promise.resolve(this.onExec(request.args, request)).then(reply, reject);
-        } else if (request.args[0] !== "run") {
-          reply(this.#execute(request.args));
+        } else if ("command" in request) {
+          Promise.resolve(this.onExec(request)).then(reply, reject);
+        } else if (args[0] !== "run") {
+          reply(this.#execute(args));
         } else if (created === undefined) {
-          const result = this.#create(request.args);
+          const result = this.#create(args);
           if ("name" in result) {
             created = result;
           } else {
@@ -394,6 +402,10 @@ export class FakeLocks implements NameLocks {
       },
     };
   }
+}
+
+function commandLine(request: Operation | ExecRequest): string[] {
+  return "command" in request ? ["exec", request.container, ...request.command] : [...request.args];
 }
 
 function parseArgs(args: readonly string[]): {

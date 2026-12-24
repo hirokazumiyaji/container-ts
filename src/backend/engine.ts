@@ -2,9 +2,15 @@ import type { Writable } from "node:stream";
 import { CliError, ContainerError } from "../errors.ts";
 import type { NameLocks } from "../lock.ts";
 import type { BackendKind } from "../options.ts";
-import { commandName, type Runner, type RunRequest, type RunResult } from "../runner.ts";
+import {
+  commandName,
+  type Operation,
+  type Runner,
+  type RunRequest,
+  type RunResult,
+} from "../runner.ts";
 import type { CreateSpec } from "../spec.ts";
-import { withPrivateFile } from "../temp.ts";
+import { withEnvFile } from "../temp.ts";
 import { CREATION_LABEL } from "../labels.ts";
 import type { ContainerInfo, Dialect } from "./dialect.ts";
 
@@ -55,20 +61,20 @@ export class Engine {
     this.#locks = locks;
   }
 
-  /** Run a CLI command and turn a failure into a classified error. */
+  /** Run an operation and turn a failure into a classified error. */
   async call(subject: string, request: RunRequest): Promise<RunResult> {
     const result = await this.runner.run({ timeoutMs: QUERY_TIMEOUT_MS, ...request });
     if (result.exitCode !== 0) {
-      throw this.failure(subject, request.args, result);
+      throw this.failure(subject, request, result);
     }
     return result;
   }
 
-  failure(subject: string, args: readonly string[], result: RunResult): CliError {
+  failure(subject: string, operation: Operation, result: RunResult): CliError {
     const stderr = result.stderr.toString("utf8").slice(-MAX_DIAGNOSTIC_LENGTH);
     return new CliError(
       this.dialect.classify(stderr, subject) ?? "CLI_FAILED",
-      commandName(this.target.binary, args),
+      commandName(this.target.binary, operation),
       result.exitCode,
       stderr,
     );
@@ -77,7 +83,7 @@ export class Engine {
   async inspect(container: string, signal?: AbortSignal): Promise<ContainerInfo | undefined> {
     const json = await this.#unlessCode("CONTAINER_NOT_FOUND", () =>
       this.call(container, {
-        args: this.dialect.inspectArgs(container),
+        ...this.dialect.inspect(container),
         ...(signal && { signal }),
       }),
     );
@@ -157,7 +163,7 @@ export class Engine {
   ): Promise<string | undefined> {
     const json = await this.#unlessCode("IMAGE_NOT_FOUND", () =>
       this.call(image, {
-        args: this.dialect.imageInspectArgs(image, platform),
+        ...this.dialect.imageInspect(image, platform),
         ...(signal && { signal }),
       }),
     );
@@ -189,7 +195,7 @@ export class Engine {
   async #removeAddress(address: string, force: boolean, lock?: number): Promise<RemoveOutcome> {
     try {
       await this.call(address, {
-        args: this.dialect.removeArgs(address, force),
+        ...this.dialect.remove(address, force),
         timeoutMs: LIFECYCLE_TIMEOUT_MS,
         ...(lock !== undefined && { inherit: lock }),
       });
@@ -224,17 +230,4 @@ function parse<T>(parser: (output: string) => T, { stdout }: RunResult): T {
   } catch (cause) {
     throw new ContainerError("CLI_FAILED", `unexpected CLI output: ${String(cause)}`, { cause });
   }
-}
-
-/**
- * Hand environment variables to a CLI by file: a command line is visible to
- * every local user, and passing them through the CLI's own environment would
- * let names such as DOCKER_HOST change what the CLI does.
- */
-export async function withEnvFile<T>(
-  env: Readonly<Record<string, string>>,
-  use: (path: string | undefined) => Promise<T>,
-): Promise<T> {
-  const lines = Object.entries(env).map(([key, value]) => `${key}=${value}\n`);
-  return lines.length === 0 ? use(undefined) : withPrivateFile(lines.join(""), 0o600, use);
 }

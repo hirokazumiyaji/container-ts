@@ -1,12 +1,7 @@
 import { stat } from "node:fs/promises";
 import type { Readable, Writable } from "node:stream";
 import type { ContainerInfo, LogsOptions } from "./backend/dialect.ts";
-import {
-  type Engine,
-  type Generation,
-  LIFECYCLE_TIMEOUT_MS,
-  withEnvFile,
-} from "./backend/engine.ts";
+import { type Engine, type Generation, LIFECYCLE_TIMEOUT_MS } from "./backend/engine.ts";
 import { delay } from "./delay.ts";
 import { ContainerError, invalidConfig, unsupported } from "./errors.ts";
 import { keepsResources } from "./keep.ts";
@@ -15,6 +10,7 @@ import type { BackendKind, FileToCopy, PortSpec } from "./options.ts";
 import { bracketed, type ContainerPort, isLoopback, parsePort, portKey } from "./ports.ts";
 import type { Registration } from "./reaper/client.ts";
 import { createRedactor } from "./redact.ts";
+import type { Operation } from "./runner.ts";
 import type { RunSpec } from "./spec.ts";
 import { extractSingleFile } from "./tar.ts";
 import { withPrivateFile } from "./temp.ts";
@@ -61,7 +57,7 @@ export type ExecOptions = CallOptions & {
   /** Return at most this many bytes per stream. Defaults to 16 MiB. */
   readonly maxBytes?: number;
   /**
-   * Defaults to 30 seconds. On expiry the CLI is killed, but neither backend
+   * Defaults to 30 seconds. On expiry `exec` stops waiting, but neither backend
    * can kill the process it started: that one may keep running.
    */
   readonly timeoutMs?: number;
@@ -186,51 +182,41 @@ export class Container implements AsyncDisposable {
     const env = options.env ?? {};
     checkEnv("env", env);
     checkArgument("command", command[0] ?? "");
-    const user = options.user === undefined ? [] : ["--user", checkUser("user", options.user)];
-    const workDir =
-      options.workDir === undefined
-        ? []
-        : ["--workdir", checkContainerPath("workDir", options.workDir)];
-    return withEnvFile(env, async (envFile) => {
-      const args = [
-        "exec",
-        ...(options.stdin === undefined ? [] : ["--interactive"]),
-        ...(envFile === undefined ? [] : ["--env-file", envFile]),
-        ...user,
-        ...workDir,
-        this.#address,
-        ...checkCommand("command", command),
-      ];
-      const result = await this.#engine.runner.run({
-        args,
-        timeoutMs: checkPositive("timeoutMs", options.timeoutMs ?? EXEC_TIMEOUT_MS),
-        maxBytes: checkNonNegativeInteger("maxBytes", options.maxBytes ?? DEFAULT_OUTPUT_BYTES),
-        ...(options.signal && { signal: options.signal }),
-        ...(options.stdin !== undefined && { stdin: options.stdin }),
-        ...(options.stdout && { stdout: options.stdout }),
-        ...(options.stderr && { stderr: options.stderr }),
-      });
-      if (result.exitCode !== 0) {
-        // The CLI reports its own failures the same way as the command's, which
-        // may even use the same words: think of `docker` inside a container.
-        const failure = this.#engine.failure(this.#address, args, result);
-        if (failure.code !== "CLI_FAILED" && (await this.inspect(options)).state !== "running") {
-          throw failure;
-        }
-      }
-      return {
-        exitCode: result.exitCode,
-        stdout: result.stdout.toString("utf8"),
-        stderr: result.stderr.toString("utf8"),
-        truncated: result.truncated,
-      };
+    const result = await this.#engine.runner.exec({
+      container: this.#address,
+      command: checkCommand("command", command),
+      env,
+      timeoutMs: checkPositive("timeoutMs", options.timeoutMs ?? EXEC_TIMEOUT_MS),
+      maxBytes: checkNonNegativeInteger("maxBytes", options.maxBytes ?? DEFAULT_OUTPUT_BYTES),
+      ...(options.user !== undefined && { user: checkUser("user", options.user) }),
+      ...(options.workDir !== undefined && {
+        workDir: checkContainerPath("workDir", options.workDir),
+      }),
+      ...(options.signal && { signal: options.signal }),
+      ...(options.stdin !== undefined && { stdin: options.stdin }),
+      ...(options.stdout && { stdout: options.stdout }),
+      ...(options.stderr && { stderr: options.stderr }),
     });
+    if (result.exitCode !== 0) {
+      const failure = this.#engine.failure(this.#address, { args: ["exec"] }, result);
+      // The CLI reports its own failures the same way as the command's, which
+      // may even use the same words: think of `docker` inside a container.
+      if (failure.code !== "CLI_FAILED" && (await this.inspect(options)).state !== "running") {
+        throw failure;
+      }
+    }
+    return {
+      exitCode: result.exitCode,
+      stdout: result.stdout.toString("utf8"),
+      stderr: result.stderr.toString("utf8"),
+      truncated: result.truncated,
+    };
   }
 
   /** The logs so far. */
   async logs(options: ReadLogsOptions = {}): Promise<Logs> {
     const { stdout, truncated } = await this.#engine.call(this.#address, {
-      args: this.#logsArgs(options, false),
+      ...this.#logs(options, false),
       mergeStderr: true,
       maxBytes: checkNonNegativeInteger("maxBytes", options.maxBytes ?? DEFAULT_OUTPUT_BYTES),
       ...(options.signal && { signal: options.signal }),
@@ -245,7 +231,7 @@ export class Container implements AsyncDisposable {
   async *followLogs(
     options: LogsOptions & CallOptions = {},
   ): AsyncGenerator<string, void, undefined> {
-    const args = this.#logsArgs(options, true);
+    const operation = this.#logs(options, true);
     const ended = new AbortController();
     const signal =
       options.signal === undefined ? ended.signal : AbortSignal.any([ended.signal, options.signal]);
@@ -253,7 +239,7 @@ export class Container implements AsyncDisposable {
       void this.#untilStopped(signal).then(() => ended.abort());
     }
     try {
-      yield* this.#engine.runner.follow({ args, signal });
+      yield* this.#engine.runner.follow({ ...operation, signal });
     } catch (error) {
       if (!ended.signal.aborted) {
         // The message quotes the last line, which may be the container's.
@@ -395,7 +381,7 @@ export class Container implements AsyncDisposable {
   /** @internal Must neither keep the process alive nor fail the run. */
   async forwardLogs(onLog: (line: string) => void): Promise<void> {
     const lines = this.#engine.runner.follow({
-      args: this.#logsArgs({}, true),
+      ...this.#logs({}, true),
       signal: this.#background.signal,
       background: true,
     });
@@ -452,11 +438,11 @@ export class Container implements AsyncDisposable {
     }
   }
 
-  #logsArgs(options: LogsOptions, follow: boolean): string[] {
+  #logs(options: LogsOptions, follow: boolean): Operation {
     if (options.tail !== undefined) {
       checkNonNegativeInteger("tail", options.tail);
     }
-    return this.#engine.dialect.logsArgs(this.#address, options, follow);
+    return this.#engine.dialect.logs(this.#address, options, follow);
   }
 
   async #endpointInfo(signal: AbortSignal | undefined): Promise<ContainerInfo> {

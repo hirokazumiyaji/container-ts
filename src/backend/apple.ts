@@ -1,6 +1,7 @@
 import { type ErrorCode, invalidConfig, unsupported } from "../errors.ts";
 import { MANAGED_LABEL } from "../labels.ts";
 import { bracketed, type Protocol } from "../ports.ts";
+import type { Operation } from "../runner.ts";
 import type { CreateSpec, RunSpec } from "../spec.ts";
 import {
   classifyStderr,
@@ -126,8 +127,8 @@ export class AppleDialect implements Dialect {
     ];
   }
 
-  inspectArgs(container: string): string[] {
-    return ["inspect", container];
+  inspect(container: string): Operation {
+    return { args: ["inspect", container] };
   }
 
   parseInspect(json: string): ContainerInfo {
@@ -155,8 +156,8 @@ export class AppleDialect implements Dialect {
     };
   }
 
-  removeArgs(container: string, force: boolean): string[] {
-    return ["delete", ...(force ? ["--force"] : []), container];
+  remove(container: string, force: boolean): Operation {
+    return { args: ["delete", ...(force ? ["--force"] : []), container] };
   }
 
   stopArgs(container: string, graceSeconds: number | undefined): string[] {
@@ -171,22 +172,24 @@ export class AppleDialect implements Dialect {
     return [this.stopArgs(container, graceSeconds), ["start", container]];
   }
 
-  logsArgs(container: string, options: LogsOptions, follow: boolean): string[] {
+  logs(container: string, options: LogsOptions, follow: boolean): Operation {
     if (options.since !== undefined || options.timestamps === true) {
       throw unsupported("apple", "logs support neither since nor timestamps");
     }
-    return [
-      "logs",
-      ...(follow ? ["--follow"] : []),
-      ...(options.tail === undefined ? [] : ["-n", String(options.tail)]),
-      container,
-    ];
+    return {
+      args: [
+        "logs",
+        ...(follow ? ["--follow"] : []),
+        ...(options.tail === undefined ? [] : ["-n", String(options.tail)]),
+        container,
+      ],
+    };
   }
 
   // The CLI has no platform filter here; `container run` fetches a missing
   // variant itself.
-  imageInspectArgs(image: string, _platform: string | undefined): string[] {
-    return ["image", "inspect", image];
+  imageInspect(image: string, _platform: string | undefined): Operation {
+    return { args: ["image", "inspect", image] };
   }
 
   parseImageId(json: string): string {

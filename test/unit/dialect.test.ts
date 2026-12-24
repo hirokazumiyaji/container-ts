@@ -182,14 +182,10 @@ describe("AppleDialect", () => {
   });
 
   it("rejects log options the CLI does not have", () => {
-    assert.throws(() => apple.logsArgs("db", { since: new Date() }, false), /neither since/);
-    assert.deepEqual(apple.logsArgs("db", { tail: 5 }, true), [
-      "logs",
-      "--follow",
-      "-n",
-      "5",
-      "db",
-    ]);
+    assert.throws(() => apple.logs("db", { since: new Date() }, false), /neither since/);
+    assert.deepEqual(apple.logs("db", { tail: 5 }, true), {
+      args: ["logs", "--follow", "-n", "5", "db"],
+    });
   });
 });
 

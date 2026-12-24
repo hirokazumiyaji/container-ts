@@ -52,7 +52,7 @@ class ModelLock {
 
   owner(): string {
     const holder = this.#holder;
-    const inherited = holder?.process.call?.request.inherit === holder?.fd;
+    const inherited = holder?.process.call?.inherit === holder?.fd;
     return holder !== undefined && (holder.open || inherited) ? holder.process.name : "";
   }
 }
@@ -85,7 +85,7 @@ class SimulatedProcess {
   };
 
   readonly onCall = (call: PendingCall): void => {
-    if (call.request.args[0] === "image") {
+    if (call.args[0] === "image") {
       // Images do not change in the models.
       call.advance();
       return;
@@ -115,14 +115,14 @@ class SimulatedProcess {
     this.call?.orphan();
     // A crashed process does not decide anything any more, so a query of it
     // has no effect. A create or delete still has.
-    if (this.call?.request.args[0] === "inspect") {
+    if (this.call?.args[0] === "inspect") {
       this.call = undefined;
     }
   }
 
   /** What this process is blocked on, e.g. `"rm"` or `"lock"`. */
   pending(): string | undefined {
-    return this.lockRequest === undefined ? this.call?.request.args[0] : "lock";
+    return this.lockRequest === undefined ? this.call?.args[0] : "lock";
   }
 }
 
@@ -149,7 +149,7 @@ class Generations {
 }
 
 function creationArgument(call: PendingCall): string {
-  const label = call.request.args.find((argument) => argument.startsWith(`${CREATION_LABEL}=`))!;
+  const label = call.args.find((argument) => argument.startsWith(`${CREATION_LABEL}=`))!;
   return label.slice(CREATION_LABEL.length + 1);
 }
 
@@ -160,7 +160,7 @@ function requireRemoval(
   generation: string,
   forced: boolean,
 ): void {
-  const { args } = process.call!.request;
+  const { args } = process.call!;
   assert.equal(args[0], backend.kind === "docker" ? "rm" : "delete");
   assert.equal(args.includes("--force"), forced, "force");
   if (backend.kind === "docker") {
@@ -288,7 +288,7 @@ class ReuseReplay {
     switch (tag) {
       case "Observing":
         assert.equal(process.pending(), "inspect", phase);
-        assert.equal(process.call!.request.args.at(-1), NAME);
+        assert.equal(process.call!.args.at(-1), NAME);
         break;
       case "Creating":
         assert.equal(process.pending(), "run", phase);
@@ -480,7 +480,7 @@ class ReaperReplay {
         break;
       case "Creating":
         assert.equal(this.owner.pending(), "run", phase);
-        assert.equal(this.owner.call!.request.inherit, this.pipe, "the create inherits the pipe");
+        assert.equal(this.owner.call!.inherit, this.pipe, "the create inherits the pipe");
         break;
       case "Up":
         assert.ok(this.#container, phase);

@@ -1,6 +1,7 @@
 import { type ErrorCode, invalidConfig, unsupported } from "../errors.ts";
 import { MANAGED_LABEL } from "../labels.ts";
 import { bracketed, isLoopback, type Protocol } from "../ports.ts";
+import type { Operation } from "../runner.ts";
 import type { CreateSpec, RunSpec } from "../spec.ts";
 import {
   classifyStderr,
@@ -130,8 +131,8 @@ export class DockerDialect implements Dialect {
     ];
   }
 
-  inspectArgs(container: string): string[] {
-    return ["inspect", "--type=container", container];
+  inspect(container: string): Operation {
+    return { args: ["inspect", "--type=container", container] };
   }
 
   parseInspect(json: string): ContainerInfo {
@@ -164,8 +165,8 @@ export class DockerDialect implements Dialect {
     };
   }
 
-  removeArgs(container: string, force: boolean): string[] {
-    return ["rm", "--volumes", ...(force ? ["--force"] : []), container];
+  remove(container: string, force: boolean): Operation {
+    return { args: ["rm", "--volumes", ...(force ? ["--force"] : []), container] };
   }
 
   stopArgs(container: string, graceSeconds: number | undefined): string[] {
@@ -176,8 +177,8 @@ export class DockerDialect implements Dialect {
     return [["restart", ...grace(graceSeconds), container]];
   }
 
-  logsArgs(container: string, options: LogsOptions, follow: boolean): string[] {
-    return [
+  logs(container: string, options: LogsOptions, follow: boolean): Operation {
+    const args = [
       "logs",
       ...(follow ? ["--follow"] : []),
       ...(options.tail === undefined ? [] : ["--tail", String(options.tail)]),
@@ -185,10 +186,12 @@ export class DockerDialect implements Dialect {
       ...(options.timestamps === true ? ["--timestamps"] : []),
       container,
     ];
+    return { args };
   }
 
-  imageInspectArgs(image: string, platform: string | undefined): string[] {
-    return ["image", "inspect", ...(platform === undefined ? [] : ["--platform", platform]), image];
+  imageInspect(image: string, platform: string | undefined): Operation {
+    const filter = platform === undefined ? [] : ["--platform", platform];
+    return { args: ["image", "inspect", ...filter, image] };
   }
 
   parseImageId(json: string): string {

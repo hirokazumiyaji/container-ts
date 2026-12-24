@@ -78,22 +78,16 @@ describe("endpoint", () => {
 });
 
 describe("exec", () => {
-  it("passes options as flags, and variables by file", async () => {
+  it("passes its options on", async () => {
     const { backend, container } = await start("docker");
-    backend.onExec = () => ({ exitCode: 2, stdout: "out", stderr: "err" });
-    const result = await container.exec(["ls", "-la"], {
-      env: { TOKEN: "hunter2" },
-      user: "app",
-      workDir: "/srv",
-      stdin: "input",
-    });
+    const options = { env: { TOKEN: "x" }, user: "app", workDir: "/srv", stdin: "input" };
+    backend.onExec = (request) => {
+      const { timeoutMs: _, maxBytes: __, ...rest } = request;
+      assert.deepEqual(rest, { container: container.id, command: ["ls", "-la"], ...options });
+      return { exitCode: 2, stdout: "out", stderr: "err" };
+    };
+    const result = await container.exec(["ls", "-la"], options);
     assert.deepEqual(result, { exitCode: 2, stdout: "out", stderr: "err", truncated: false });
-    const [args] = backend.calls;
-    assert.match(
-      args!.join(" "),
-      /^exec --interactive --env-file \S+ --user app --workdir \/srv [0-9a-f]{64} ls -la$/,
-    );
-    assert.ok(!args!.join(" ").includes("hunter2"));
   });
 
   it("bounds the output", async () => {
@@ -124,7 +118,7 @@ describe("exec", () => {
   it("passes streams through to the CLI", async () => {
     const { backend, container } = await start("docker");
     const stdin = Readable.from(["x"]);
-    backend.onExec = (_args, request) => {
+    backend.onExec = (request) => {
       assert.equal(request.stdin, stdin);
       return {};
     };

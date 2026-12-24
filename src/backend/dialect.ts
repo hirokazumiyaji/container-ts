@@ -1,6 +1,7 @@
 import type { ErrorCode } from "../errors.ts";
 import type { BackendKind } from "../options.ts";
 import type { Protocol } from "../ports.ts";
+import type { Operation } from "../runner.ts";
 import type { CreateSpec, RunSpec } from "../spec.ts";
 
 export type ContainerState =
@@ -56,8 +57,9 @@ export type CreateContext = {
 };
 
 /**
- * Everything that differs between two backend CLIs: arguments, output, and
- * error wording. Pure, so all of it is testable against recorded output.
+ * Everything that differs between two backends: how to ask for something, the
+ * output, and the error wording. Pure, so all of it is testable against
+ * recorded output.
  */
 export interface Dialect {
   readonly kind: BackendKind;
@@ -67,21 +69,21 @@ export interface Dialect {
    */
   readonly addressesByName: boolean;
 
-  /** Reject options the backend cannot honor, before any CLI call. */
+  /** Reject options the backend cannot honor, before any backend call. */
   check(spec: RunSpec): void;
 
   runArgs(create: CreateSpec, context: CreateContext): string[];
-  inspectArgs(container: string): string[];
+  inspect(container: string): Operation;
   parseInspect(json: string): ContainerInfo;
   /** Without `force`, the backend itself refuses to remove a running one. */
-  removeArgs(container: string, force: boolean): string[];
+  remove(container: string, force: boolean): Operation;
   stopArgs(container: string, graceSeconds: number | undefined): string[];
   restartArgs(container: string, graceSeconds: number | undefined): string[][];
-  logsArgs(container: string, options: LogsOptions, follow: boolean): string[];
+  logs(container: string, options: LogsOptions, follow: boolean): Operation;
   /** Whether a log stream goes on, silently, after the container stopped. */
   readonly followsPastExit: boolean;
 
-  imageInspectArgs(image: string, platform: string | undefined): string[];
+  imageInspect(image: string, platform: string | undefined): Operation;
   /** The digest that `ContainerInfo.imageId` shows for this image. */
   parseImageId(json: string): string;
   pullArgs(image: string, platform: string | undefined): string[];

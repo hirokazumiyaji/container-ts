@@ -197,7 +197,7 @@ for (const kind of ["docker", "apple"] as const) {
       const engine = backend.engine({
         onCall: (call) => {
           call.advance();
-          create = call.request.args[0] === "run" ? call : create;
+          create = call.args[0] === "run" ? call : create;
         },
       });
       const first = runContainer({ engine, reaper: new RecordingReaper() }, "redis:7", shared);
