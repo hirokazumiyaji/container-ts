@@ -59,10 +59,15 @@ export type ReuseOptions = {
 export type RunOptions = {
   /**
    * Ports the containerized process listens on. Docker publishes each to a
-   * free host port; Apple Container gives the container its own address.
+   * free port of 127.0.0.1; Apple Container gives the container its own
+   * address. A remote Docker daemon publishes them on all of its interfaces.
    */
   readonly exposedPorts?: readonly PortSpec[];
-  /** Explicit bindings: `[HOST_IP:]HOST_PORT:CONTAINER_PORT[/PROTOCOL]`. */
+  /**
+   * Explicit bindings: `[HOST_IP:]HOST_PORT:CONTAINER_PORT[/PROTOCOL]`. Unlike
+   * with the CLIs, `HOST_IP` defaults to 127.0.0.1, except for a remote daemon,
+   * where it is 0.0.0.0.
+   */
   readonly publishedPorts?: readonly string[];
   /**
    * Never placed on a command line. Where this library quotes the container's
