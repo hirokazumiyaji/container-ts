@@ -76,6 +76,17 @@ jobs:
           install_args: node pnpm
       - run: pnpm install --frozen-lockfile
       - run: docker version
+      # Runners share addresses, and ECR Public limits how often each may pull.
+      - name: Pull the images, with retries
+        run: |
+          git grep -hoE 'public\.ecr\.aws/[^"]+' -- test/support examples | sort -u |
+            while read -r image; do
+              for pause in 5 10 20 40 0; do
+                docker pull --quiet "$image" && continue 2
+                sleep "$pause"
+              done
+              exit 1
+            done
       - run: pnpm run test:integration
 
   spec:
