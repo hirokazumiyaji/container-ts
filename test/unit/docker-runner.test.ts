@@ -47,6 +47,10 @@ describe("DockerRunner.run", () => {
     assert.equal(pids.size, 1);
   });
 
+  it("asks for one version of the API, whatever the daemon's latest is", async () => {
+    assert.equal((await runner.run(get("/url"))).stdout.toString(), "/v1.44/url");
+  });
+
   it("reports an HTTP error with its message", async () => {
     const missing = await runner.run(get("/missing"));
     assert.equal(missing.exitCode, 404);

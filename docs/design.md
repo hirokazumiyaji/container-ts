@@ -53,6 +53,10 @@ A daemon on this machine is reached at its socket. For `tcp://` and `ssh://`
 the connection goes through `docker system dial-stdio`, the hidden command
 with which the CLI itself tunnels through SSH, so that TLS and SSH stay its job.
 
+Requests name version 1.44 of the API, that of Docker 25. Without a version, a
+daemon uses its latest, whose answers may differ, and Docker has deprecated
+such requests.
+
 Apple Container has no such API: its CLI talks to private XPC services.
 
 ## Guarantees

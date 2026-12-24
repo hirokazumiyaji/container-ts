@@ -23,6 +23,7 @@ const frame = (stream, payload) => {
 };
 
 const routes = {
+  "GET /url": (request, response) => response.end(request.url),
   "GET /pid": (_, response) => response.end(String(process.pid)),
   "GET /missing": (_, response) => {
     response.statusCode = 404;
@@ -57,8 +58,12 @@ const routes = {
   },
 };
 
+/** The path without the version of the API. */
+const pathOf = ({ url }) => url.slice(url.indexOf("/", 1));
+
 const server = createServer((request, response) => {
-  const [, id, action] = /^\/exec\/([^/]+)\/(\w+)$/.exec(request.url) ?? [];
+  const path = pathOf(request);
+  const [, id, action] = /^\/exec\/([^/]+)\/(\w+)$/.exec(path) ?? [];
   const { Cmd } = id === undefined ? {} : JSON.parse(Buffer.from(id, "base64url").toString());
   if (action === "start" && Cmd[0] === "sleep") {
     // Like a daemon on Linux, whose output ends with the connection.
@@ -71,12 +76,12 @@ const server = createServer((request, response) => {
   } else if (action === "json") {
     response.end(JSON.stringify({ ExitCode: Cmd[0] === "sleep" ? null : 3 }));
   } else {
-    routes[`${request.method} ${request.url}`](request, response);
+    routes[`${request.method} ${path}`](request, response);
   }
 });
 // An exec with input. `cat` returns it; anything else exits without reading.
 server.on("upgrade", (request, socket, head) => {
-  const { Cmd } = JSON.parse(Buffer.from(request.url.split("/")[2], "base64url").toString());
+  const { Cmd } = JSON.parse(Buffer.from(pathOf(request).split("/")[2], "base64url").toString());
   socket.write("HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n");
   if (Cmd[0] !== "cat") {
     socket.end(frame(1, "bye"));
