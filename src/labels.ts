@@ -1,7 +1,11 @@
-/** Every label of this library starts with it; users cannot set such labels. */
+/** Every label of this library starts with it; options cannot set such labels. */
 export const LABEL_PREFIX = "com.github.hirokazumiyaji.container-ts";
 
-/** Marks a container or network as created by this library. */
+/**
+ * Marks a container or network as created by this library. The value is its
+ * name, because labels alone prove nothing: an image that was committed from a
+ * container passes them on to every container that somebody runs from it.
+ */
 export const MANAGED_LABEL: string = LABEL_PREFIX;
 /**
  * The generation: random per create. A name can be reused by a replacement,

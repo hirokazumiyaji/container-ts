@@ -64,7 +64,7 @@ export async function createNetwork(
   const creation = newCreationId();
   const labels = {
     ...parseLabels("labels", options.labels ?? {}),
-    [MANAGED_LABEL]: "true",
+    [MANAGED_LABEL]: name,
     [CREATION_LABEL]: creation,
   };
   const generation = { name, creation };
