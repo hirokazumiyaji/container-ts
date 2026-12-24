@@ -404,8 +404,24 @@ export class FakeLocks implements NameLocks {
   }
 }
 
+/** So that tests need not care which calls go to the Docker API. */
 function commandLine(request: Operation | ExecRequest): string[] {
-  return "command" in request ? ["exec", request.container, ...request.command] : [...request.args];
+  if ("command" in request) {
+    return ["exec", request.container, ...request.command];
+  }
+  if ("args" in request) {
+    return [...request.args];
+  }
+  const { method, path } = request.api;
+  const [, kind, target, query] =
+    /^\/(containers|images)\/(.+?)(?:\/json|\/logs)?(?:\?(.*))?$/.exec(path)!;
+  if (kind === "images") {
+    return ["image", "inspect", target!];
+  }
+  if (method === "DELETE") {
+    return ["rm", ...(query!.includes("force=true") ? ["--force"] : []), target!];
+  }
+  return [query === undefined ? "inspect" : "logs", target!];
 }
 
 function parseArgs(args: readonly string[]): {
