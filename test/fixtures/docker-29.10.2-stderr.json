@@ -14,7 +14,7 @@
   {
     "command": "image inspect",
     "subject": "public.ecr.aws/docker/library/alpine:nope-xyz",
-    "stderr": "Error response from daemon: No such image: public.ecr.aws/docker/library/alpine:nope-xyz\n",
+    "stderr": "No such image: public.ecr.aws/docker/library/alpine:nope-xyz",
     "code": "IMAGE_NOT_FOUND"
   },
   {
@@ -26,13 +26,13 @@
   {
     "command": "inspect",
     "subject": "cts-fx-none",
-    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "stderr": "No such container: cts-fx-none",
     "code": "CONTAINER_NOT_FOUND"
   },
   {
     "command": "exec",
     "subject": "cts-fx-none",
-    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "stderr": "No such container: cts-fx-none",
     "code": "CONTAINER_NOT_FOUND"
   },
   {
@@ -44,7 +44,7 @@
   {
     "command": "logs",
     "subject": "cts-fx-none",
-    "stderr": "Error response from daemon: No such container: cts-fx-none\n",
+    "stderr": "No such container: cts-fx-none",
     "code": "CONTAINER_NOT_FOUND"
   },
   {
@@ -86,7 +86,7 @@
   {
     "command": "rm",
     "subject": "b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac",
-    "stderr": "Error response from daemon: cannot remove container \"b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac\": container is running: stop the container before removing or force remove\n",
+    "stderr": "cannot remove container \"b502b5e31d791779d4907976390fc7c0b2429dd0c0979e17290a3b5ae14419ac\": container is running: stop the container before removing or force remove",
     "code": "CONTAINER_RUNNING"
   },
   {

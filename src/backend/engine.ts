@@ -20,6 +20,8 @@ export type BackendTarget = {
   readonly binary: string;
   /** Selects the Docker daemon on every call. */
   readonly globalArgs: readonly string[];
+  /** The daemon's socket, if it is on this machine. */
+  readonly socketPath?: string;
   /** The daemon's host, if it is another machine. */
   readonly remoteHost?: string;
 };
@@ -45,7 +47,7 @@ const DOCKER_ID = /^[0-9a-f]{64}$/;
 
 /**
  * Backend operations with this library's guarantees. Every method maps to
- * the fewest possible CLI calls, because those are the points at which other
+ * the fewest possible backend calls, because those are the points at which other
  * processes interleave; `spec/` models exactly these steps.
  */
 export class Engine {
@@ -223,11 +225,11 @@ export class Engine {
   }
 }
 
-/** Output that a newer CLI shaped differently is a CLI failure, not a bug. */
+/** Output that a newer backend shaped differently is its failure, not a bug. */
 function parse<T>(parser: (output: string) => T, { stdout }: RunResult): T {
   try {
     return parser(stdout.toString("utf8"));
   } catch (cause) {
-    throw new ContainerError("CLI_FAILED", `unexpected CLI output: ${String(cause)}`, { cause });
+    throw new ContainerError("CLI_FAILED", `unexpected output: ${String(cause)}`, { cause });
   }
 }

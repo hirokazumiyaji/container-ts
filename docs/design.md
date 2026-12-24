@@ -6,9 +6,9 @@ This document explains what it guarantees, how, and what it leaves out.
 
 ## Principles
 
-1. **The CLI is the API.** The library runs `container` or `docker` and parses
-   the output. Contexts, credentials, and proxies work as they do in the shell,
-   and there is no daemon protocol to keep up with.
+1. **The CLI is in charge.** The library runs `container` or `docker` and parses
+   the output, so contexts, credentials, and proxies work as they do in the
+   shell. Only frequent operations go to the [Docker API](#docker-api).
 2. **No runtime dependencies.** A test helper should not add to what a project
    has to audit. Node.js has everything needed.
 3. **Only touch what is provably ours.** Every container carries a random
@@ -25,16 +25,35 @@ This document explains what it guarantees, how, and what it leaves out.
 | Part                                             | Responsibility                                                                     |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | `spec.ts`, `validate.ts`                         | Turn options into a validated spec, without any I/O                                |
-| `backend/dialect.ts` and its two implementations | All differences between the CLIs: arguments, output, error wording. Pure functions |
+| `backend/dialect.ts` and its two implementations | All differences between the backends: calls, output, error wording. Pure functions |
 | `backend/engine.ts`                              | Operations with guarantees, such as "remove exactly this one"                      |
 | `runner.ts`                                      | Child processes: timeouts, output limits, inherited descriptors                    |
+| `backend/docker-runner.ts`                       | The same for requests to the Docker API                                            |
 | `run.ts`                                         | Creating, rolling back, and sharing containers                                     |
 | `reaper/`                                        | Cleanup after the process died                                                     |
 | `wait/`                                          | Readiness, on top of the public `Container` API                                    |
 
 `Runner` is the only seam for tests. The fake behind it, in
-`test/support/fake-backend.ts`, speaks both CLI dialects, so unit tests cover
+`test/support/fake-backend.ts`, speaks both dialects, so unit tests cover
 everything above it.
+
+## Docker API
+
+Each run of the `docker` CLI costs about 25 ms, and starting a container takes
+several. `inspect`, `exec`, `logs`, and `rm` are therefore requests to the
+Docker API, over a connection that is reused. The rest stays with the CLI:
+
+- **Creating containers and networks**, because the reaper relies on a process
+  that inherits its pipe. An API request ends with its sender, while the daemon
+  may still be at work.
+- **Pulling**, because of registry credentials.
+- **Copying files, starting, and stopping**, because they are rare.
+
+A daemon on this machine is reached at its socket. For `tcp://` and `ssh://`
+the connection goes through `docker system dial-stdio`, the hidden command
+with which the CLI itself tunnels through SSH, so that TLS and SSH stay its job.
+
+Apple Container has no such API: its CLI talks to private XPC services.
 
 ## Guarantees
 
@@ -112,7 +131,7 @@ What this does not show:
   sharing, four generations and one stranger for the reaper.
 - It is about safety. That something happens _eventually_ is only tested.
 - It assumes that a create needs less than 30 seconds from creating to starting
-  a container, and that both CLIs behave as observed. The integration tests
+  a container, and that both backends behave as observed. The integration tests
   check the latter against the real backends.
 - The traces are a sample of the model's behavior, not all of it.
 
@@ -130,6 +149,7 @@ Some follow from the language, others keep this library smaller:
 | `wait.ForSQL`                              | `forFunc` with the client of your choice                       |
 | Re-executes the test binary as the reaper  | Runs a script of this package, which a bundler must not inline |
 | Compares a reused container field by field | Compares one fingerprint of all options                        |
+| Runs the Docker CLI for everything         | Sends frequent operations to the Docker API                    |
 | Joins concurrent pulls within a process    | Leaves that to the backend                                     |
 | Windows, the BSDs, illumos                 | macOS and Linux                                                |
 

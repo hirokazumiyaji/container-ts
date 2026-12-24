@@ -17,7 +17,7 @@ const url = `redis://${await redis.endpoint(6379)}`;
 
 This is the TypeScript sibling of
 [container-go](https://github.com/hirokazumiyaji/container-go) and shares its
-philosophy: drive the backend's own CLI instead of reimplementing its client,
+philosophy: leave contexts, credentials, and pulling to the backend's own CLI,
 clean up even after a crash, never touch a container that is not yours, and
 fail loudly instead of guessing. The parts where concurrency makes that hard
 are [specified and model-checked](docs/design.md#formal-specifications).
@@ -188,7 +188,8 @@ await using redis = await run("redis:7-alpine", {
 Everything the library itself reports is a `ContainerError` with a stable
 `code`. `isContainerError(error, "NAME_CONFLICT")` also finds it as the cause of
 another error. `StartupError` adds the container's `logs`, and `CliError` the
-`exitCode` and `stderr` of the backend's CLI.
+`exitCode` and `stderr` of the backend's CLI, or the status and message with
+which the Docker API refused a request.
 
 Values of `env` never appear on a command line, where every local user could
 read them. Where the library quotes a container's output, they are replaced with

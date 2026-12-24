@@ -30,7 +30,7 @@ runners cannot.
 - Use `type` for the shape of data. An `interface` is a contract to implement,
   such as `Runner` or `WaitStrategy`.
 - Whatever differs between the backends belongs in a dialect. Do not guess how
-  a CLI words an error: record its output in `test/fixtures`.
+  a backend words an error: record its output in `test/fixtures`.
 - A change to how containers are created, shared, or deleted starts in `spec/`.
   Add an ablation for each new safeguard, and regenerate the traces.
 - Unit tests use the fake backend instead of mocking single functions.

@@ -26,6 +26,7 @@ import {
 } from "./validate.ts";
 
 const EXEC_TIMEOUT_MS = 30_000;
+const MAX_EXIT_CODE = 255;
 const COPY_TIMEOUT_MS = 5 * 60_000;
 const DEFAULT_OUTPUT_BYTES = 16 * 1024 * 1024;
 /** Endpoints barely change; polling must not run one `inspect` per attempt. */
@@ -199,9 +200,13 @@ export class Container implements AsyncDisposable {
     });
     if (result.exitCode !== 0) {
       const failure = this.#engine.failure(this.#address, { args: ["exec"] }, result);
-      // The CLI reports its own failures the same way as the command's, which
-      // may even use the same words: think of `docker` inside a container.
-      if (failure.code !== "CLI_FAILED" && (await this.inspect(options)).state !== "running") {
+      // An HTTP status is no exit code, so the daemon refused. A CLI however
+      // reports its own failures the same way as the command's, which may even
+      // use the same words: think of `docker` inside a container.
+      if (
+        result.exitCode > MAX_EXIT_CODE ||
+        (failure.code !== "CLI_FAILED" && (await this.inspect(options)).state !== "running")
+      ) {
         throw failure;
       }
     }

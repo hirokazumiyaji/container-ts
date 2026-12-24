@@ -41,18 +41,19 @@ export class ContainerError extends Error {
   }
 }
 
-/** A backend CLI process exited with a failure. */
+/** A command of the backend CLI, or a request to the Docker API, failed. */
 export class CliError extends ContainerError {
-  /** The binary and subcommand, without arguments that could be sensitive. */
+  /** The command or request, without arguments that could be sensitive. */
   readonly command: string;
+  /** For a request, the HTTP status. */
   readonly exitCode: number;
-  /** The end of the CLI's stderr. */
+  /** The end of the CLI's stderr, or what the daemon answered. */
   readonly stderr: string;
 
   constructor(code: ErrorCode, command: string, exitCode: number, stderr: string) {
     super(
       code,
-      `${command} exited with code ${exitCode}: ${stderr.trim() || "(no stderr output)"}`,
+      `${command} failed with code ${exitCode}: ${stderr.trim() || "(no stderr output)"}`,
     );
     this.command = command;
     this.exitCode = exitCode;

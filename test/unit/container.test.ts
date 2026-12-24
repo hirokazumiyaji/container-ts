@@ -109,6 +109,13 @@ describe("exec", () => {
     await assert.rejects(container.exec(["true"]), hasCode("CONTAINER_NOT_RUNNING"));
   });
 
+  it("does not take an HTTP status for an exit code", async () => {
+    const { backend, container } = await start("docker");
+    const stderr = `container ${container.id} is paused, unpause the container before exec`;
+    backend.onExec = () => ({ exitCode: 409, stderr });
+    await assert.rejects(container.exec(["true"]), hasCode("CLI_FAILED"));
+  });
+
   it("rejects a command that would be read as a flag", async () => {
     const { container } = await start("docker");
     await assert.rejects(container.exec(["--privileged"]), hasCode("INVALID_CONFIG"));

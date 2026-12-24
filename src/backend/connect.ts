@@ -5,6 +5,7 @@ import { isLoopback } from "../ports.ts";
 import { ProcessRunner } from "../runner.ts";
 import { AppleDialect } from "./apple.ts";
 import { DockerDialect } from "./docker.ts";
+import { DockerRunner } from "./docker-runner.ts";
 import { type BackendTarget, Engine } from "./engine.ts";
 
 export type BackendOptions = {
@@ -21,10 +22,14 @@ export type BackendOptions = {
   readonly dockerContext?: string;
 };
 
+const UNIX = "unix://";
+
 export function connect(target: BackendTarget): Engine {
-  const dialect =
-    target.kind === "apple" ? new AppleDialect() : new DockerDialect(target.remoteHost);
-  const runner = new ProcessRunner(target.binary, target.globalArgs);
+  const { kind, binary, globalArgs, socketPath, remoteHost } = target;
+  const [dialect, runner] =
+    kind === "apple"
+      ? [new AppleDialect(), new ProcessRunner(binary, globalArgs)]
+      : [new DockerDialect(remoteHost), new DockerRunner(binary, globalArgs, socketPath)];
   return new Engine(target, dialect, runner, new FileNameLocks());
 }
 
@@ -51,6 +56,7 @@ export async function resolveTarget(options: BackendOptions): Promise<BackendTar
     binary,
     // `--context default` would ignore the DOCKER_HOST it was derived from.
     globalArgs: context === "default" ? ["--host", host] : ["--context", context],
+    ...(host.startsWith(UNIX) && { socketPath: host.slice(UNIX.length) }),
     ...(remoteHost !== undefined && { remoteHost }),
   };
 }
