@@ -168,6 +168,8 @@ describe("ProcessRunner.exec", () => {
 
 describe("commandName", () => {
   it("names the command without its operands", () => {
+    const api = { method: "GET", path: "/containers/db/logs?tail=1" } as const;
+    assert.equal(commandName("docker", { api }), "docker API GET /containers/db/logs");
     assert.equal(commandName("/usr/bin/docker", { args: ["run", "--name", "x"] }), "docker run");
     assert.equal(
       commandName("docker", { args: ["image", "inspect", "x"] }),

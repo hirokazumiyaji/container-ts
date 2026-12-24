@@ -7,8 +7,17 @@ import { mergeLines } from "./lines.ts";
 import { Collector, DEFAULT_MAX_BYTES, feed, transfer } from "./streams.ts";
 import { withEnvFile } from "./temp.ts";
 
-/** What to ask a backend for: a command of its CLI. */
-export type Operation = { readonly args: readonly string[] };
+/** One request to the Docker API. */
+export type ApiCall = {
+  readonly method: "GET" | "POST" | "DELETE";
+  readonly path: string;
+  readonly body?: object;
+  /** The response interleaves stdout and stderr of a container. */
+  readonly multiplexed?: boolean;
+};
+
+/** What to ask a backend for: a command of its CLI, or an API call. */
+export type Operation = { readonly args: readonly string[] } | { readonly api: ApiCall };
 
 /** One finite operation. */
 export type RunRequest = Operation & {
@@ -30,6 +39,7 @@ export type RunRequest = Operation & {
 };
 
 export type RunResult = {
+  /** For an API call 0, or the HTTP status if it did not succeed. */
   readonly exitCode: number;
   readonly stdout: Buffer;
   readonly stderr: Buffer;
@@ -51,15 +61,17 @@ export type ExecRequest = {
   readonly workDir?: string;
 } & Pick<RunRequest, "timeoutMs" | "signal" | "stdin" | "stdout" | "stderr" | "maxBytes">;
 
-/** The boundary to the backend CLI, and the seam for tests. */
+/** The boundary to the backend, and the seam for tests. */
 export interface Runner {
   /** Resolves for any exit code; rejects if there is no exit code to report. */
   run(request: RunRequest): Promise<RunResult>;
   /** Like `run`, with the result of the command inside the container. */
   exec(request: ExecRequest): Promise<RunResult>;
-  /** Yields stdout and stderr lines until the CLI exits. */
+  /** Yields stdout and stderr lines until the stream ends. */
   follow(request: FollowRequest): AsyncGenerator<string, void, undefined>;
 }
+
+type CliCommand = { readonly args: readonly string[] };
 
 /** How long a descendant may hold the output pipes open after the CLI exited. */
 const DRAIN_MS = 1_000;
@@ -78,6 +90,7 @@ wait "$cli"; status=$?
 kill "$watcher"
 exit "$status"`;
 
+/** Runs CLI commands, one process for each. */
 export class ProcessRunner implements Runner {
   readonly #binary: string;
   readonly #globalArgs: readonly string[];
@@ -87,7 +100,7 @@ export class ProcessRunner implements Runner {
     this.#globalArgs = globalArgs;
   }
 
-  async run(request: RunRequest): Promise<RunResult> {
+  async run(request: RunRequest & CliCommand): Promise<RunResult> {
     request.signal?.throwIfAborted();
     const child = spawn(this.#binary, [...this.#globalArgs, ...request.args], {
       stdio: [
@@ -163,7 +176,7 @@ export class ProcessRunner implements Runner {
     );
   }
 
-  async *follow(request: FollowRequest): AsyncGenerator<string, void, undefined> {
+  async *follow(request: FollowRequest & CliCommand): AsyncGenerator<string, void, undefined> {
     request.signal?.throwIfAborted();
     const command = [this.#binary, ...this.#globalArgs, ...request.args];
     const child = spawn("/bin/sh", ["-c", FOLLOW_SCRIPT, "sh", ...command], {
@@ -192,7 +205,7 @@ export class ProcessRunner implements Runner {
       request.signal?.throwIfAborted();
       if (exitCode !== 0) {
         const name = commandName(this.#binary, request);
-        throw new ContainerError("CLI_FAILED", `${name} exited with code ${exitCode}: ${last}`);
+        throw new ContainerError("CLI_FAILED", `${name} failed with code ${exitCode}: ${last}`);
       }
     } finally {
       request.signal?.removeEventListener("abort", stop);
@@ -201,7 +214,7 @@ export class ProcessRunner implements Runner {
   }
 
   /** Resolves once the CLI exited and its output was drained. */
-  #exit(child: ChildProcess, request: Operation): Promise<number> {
+  #exit(child: ChildProcess, request: CliCommand): Promise<number> {
     return new Promise((resolve, reject) => {
       child.once("error", (error: NodeJS.ErrnoException) => {
         const command = commandName(this.#binary, request);
@@ -225,7 +238,12 @@ export class ProcessRunner implements Runner {
 }
 
 /** Names an operation in diagnostics without its potentially secret operands. */
-export function commandName(binary: string, { args }: Operation): string {
+export function commandName(binary: string, operation: Operation): string {
+  if ("api" in operation) {
+    const { method, path } = operation.api;
+    return `${basename(binary)} API ${method} ${path.split("?")[0]}`;
+  }
+  const { args } = operation;
   const grouped = ["context", "image", "network", "system"].includes(args[0]!);
   return [basename(binary), ...args.slice(0, grouped ? 2 : 1)].join(" ");
 }
