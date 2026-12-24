@@ -79,6 +79,8 @@ export interface Dialect {
   remove(container: string, force: boolean): Operation;
   stopArgs(container: string, graceSeconds: number | undefined): string[];
   restartArgs(container: string, graceSeconds: number | undefined): string[][];
+  /** Copies what a link at `source` leads to, not the link. */
+  copyToArgs(source: string, container: string, target: string): string[];
   logs(container: string, options: LogsOptions, follow: boolean): Operation;
   /** Whether a log stream goes on, silently, after the container stopped. */
   readonly followsPastExit: boolean;

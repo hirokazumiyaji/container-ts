@@ -314,8 +314,9 @@ describe("files", () => {
       },
     };
     await run({ files: [{ content: "conf", target: "/etc/redis.conf" }], waitFor });
-    const [, source] = backend.calls.find(([command]) => command === "cp")!;
-    assert.equal(existsSync(source!), false, "the content does not stay on the host");
+    const source = backend.calls.find(([command]) => command === "cp")!.at(-2)!;
+    assert.match(source, /container-ts-/);
+    assert.equal(existsSync(source), false, "the content does not stay on the host");
   });
 });
 

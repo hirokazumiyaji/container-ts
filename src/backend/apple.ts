@@ -172,6 +172,10 @@ export class AppleDialect implements Dialect {
     return [this.stopArgs(container, graceSeconds), ["start", container]];
   }
 
+  copyToArgs(source: string, container: string, target: string): string[] {
+    return ["cp", source, `${container}:${target}`];
+  }
+
   logs(container: string, options: LogsOptions, follow: boolean): Operation {
     if (options.since !== undefined || options.timestamps === true) {
       throw unsupported("apple", "logs support neither since nor timestamps");

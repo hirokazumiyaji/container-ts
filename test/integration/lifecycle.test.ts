@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { connect as dial } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,6 +57,7 @@ for (const backend of await availableBackends()) {
       t.after(() => rm(directory, { recursive: true }));
       await mkdir(join(directory, "sub"));
       await writeFile(join(directory, "sub", "page.html"), "nested");
+      await symlink(join(directory, "sub", "page.html"), join(directory, "link"));
       const root = "/usr/share/nginx/html";
       const nginx = cleanup(
         t,
@@ -65,12 +66,15 @@ for (const backend of await availableBackends()) {
           files: [
             { content: "hello", target: `${root}/hello.txt`, mode: 0o644 },
             { source: join(directory, "sub"), target: `${root}/sub` },
+            { source: join(directory, "link"), target: `${root}/linked.txt` },
           ],
           waitFor: forHttp("/hello.txt", { response: (body) => body === "hello" }),
         }),
       );
       const page = await fetch(`http://${String(await nginx.endpoint())}/sub/page.html`);
       assert.equal(await page.text(), "nested");
+      const { stdout } = await nginx.exec(["cat", `${root}/linked.txt`]);
+      assert.equal(stdout, "nested");
     });
 
     it("applies options inside the container", async (t) => {

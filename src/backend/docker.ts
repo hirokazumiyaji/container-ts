@@ -179,6 +179,10 @@ export class DockerDialect implements Dialect {
     return [["restart", ...grace(graceSeconds), container]];
   }
 
+  copyToArgs(source: string, container: string, target: string): string[] {
+    return ["cp", "--follow-link", source, `${container}:${target}`];
+  }
+
   logs(container: string, options: LogsOptions, follow: boolean): Operation {
     const query = new URLSearchParams({
       stdout: "true",
