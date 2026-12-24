@@ -76,7 +76,10 @@ export type RunOptions = {
   readonly waitFor?: WaitStrategy;
   /** Runs after `waitFor` succeeded, e.g. to apply migrations. */
   readonly onReady?: (container: Container, signal: AbortSignal) => Promise<void> | void;
-  /** Receives every log line, redacted. Delivery is best effort. */
+  /**
+   * Receives every log line, redacted, until the container is disposed of or
+   * `run` fails. Delivery is best effort.
+   */
   readonly onLog?: (line: string) => void;
   readonly name?: string;
   readonly labels?: Readonly<Record<string, string>>;

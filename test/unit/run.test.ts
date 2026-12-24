@@ -106,6 +106,28 @@ for (const kind of ["docker", "apple"] as const) {
       assert.equal(backend.containers.size, 0);
     });
 
+    it("does not call onReady for a run that was aborted meanwhile", async (t) => {
+      const { backend, reaper } = setUp(kind);
+      const reason = new Error("test is over");
+      const controller = new AbortController();
+      const engine = backend.engine({
+        onCall: (call) => {
+          call.advance();
+          if (call.args[0] === "run") {
+            controller.abort(reason);
+            call.advance();
+          }
+        },
+      });
+      const onReady = t.mock.fn();
+      const options = { onReady, signal: controller.signal };
+      await assert.rejects(runContainer({ engine, reaper }, "redis:7", options), (e) => {
+        return e === reason;
+      });
+      assert.equal(onReady.mock.callCount(), 0);
+      assert.equal(backend.containers.size, 0);
+    });
+
     it("rejects with the reason of an abort, and rolls back", async () => {
       const { backend, reaper, run } = setUp(kind);
       const reason = new Error("test is over");
@@ -158,6 +180,8 @@ for (const kind of ["docker", "apple"] as const) {
       await assert.rejects(run({ exposedPorts: [6379], waitFor }), hasCode("INVALID_CONFIG"));
       const mounts = [{ type: "bind", source: "/none/x", target: "/x" }] as const;
       await assert.rejects(run({ mounts }), hasCode("INVALID_CONFIG"));
+      const files = [{ source: "/none/x", target: "/x" }];
+      await assert.rejects(run({ files }), hasCode("INVALID_CONFIG"));
       assert.equal(backend.calls.length, 0);
     });
 
@@ -233,11 +257,49 @@ for (const kind of ["docker", "apple"] as const) {
       assert.equal(backend.containers.size, 2);
     });
 
-    it("is not rolled back by a failed wait", async () => {
+    it("is not rolled back by a failed wait, which shows its logs", async () => {
       const { backend, run } = setUp(kind);
       await run(shared);
-      await assert.rejects(run({ ...shared, waitFor: failing }), /never ready/);
+      backend.logLines = ["out of memory"];
+      await assert.rejects(run({ ...shared, waitFor: failing }), /never ready[^]*out of memory/);
       assert.equal(backend.only().state, "running");
+    });
+
+    it("does not send logs to a caller who failed or is done", async () => {
+      const { backend, run } = setUp(kind);
+      backend.followsOn = true;
+      backend.logLines = ["up"];
+      const failed: string[] = [];
+      const done: string[] = [];
+      const waitFor: WaitStrategy = {
+        waitUntilReady: () => delay(20).then(() => Promise.reject(new Error("never ready"))),
+      };
+      const container = await run({ ...shared, onLog: (line) => done.push(line) });
+      await assert.rejects(run({ ...shared, waitFor, onLog: (line) => failed.push(line) }));
+      await container[Symbol.asyncDispose]();
+      backend.logLines.push("later");
+      await delay(50);
+      assert.deepEqual([failed, done], [["up"], ["up"]]);
+      assert.equal(backend.only().state, "running");
+    });
+
+    it("reports both failures if neither creating nor cleaning up works", async () => {
+      const { backend, reaper } = setUp(kind);
+      backend.failures.set("run", "Error: no space left on device");
+      const engine = backend.engine({
+        onCall: (call) => {
+          if (call.args[0] === "run") {
+            backend.failures.set("inspect", "Error: daemon is shutting down");
+          }
+          call.advance();
+        },
+      });
+      await assert.rejects(runContainer({ engine, reaper }, "redis:7", shared), (error) => {
+        assert.ok(error instanceof AggregateError);
+        assert.match(String(error.errors[0]), /no space left/);
+        assert.match(String(error.errors[1]), /shutting down/);
+        return true;
+      });
     });
   });
 }

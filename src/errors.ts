@@ -61,7 +61,7 @@ export class CliError extends ContainerError {
   }
 }
 
-/** A started container did not become usable and was rolled back. */
+/** A started container did not become usable. Unless shared, it was removed. */
 export class StartupError extends ContainerError {
   /** The redacted end of the container's logs. */
   readonly logs: string;
@@ -89,6 +89,17 @@ export function isContainerError(error: unknown, code?: ErrorCode): boolean {
     return true;
   }
   return error instanceof Error && error.cause !== undefined && isContainerError(error.cause, code);
+}
+
+/** Clean up because of `error`, and report both if that fails, too. */
+export function cleanUpAfter<T>(
+  error: unknown,
+  what: string,
+  cleanUp: () => Promise<T>,
+): Promise<T> {
+  return cleanUp().catch((cleanupError: unknown) => {
+    throw new AggregateError([error, cleanupError], `${what}, and so did cleaning up`);
+  });
 }
 
 export function invalidConfig(option: string, reason: string): ContainerError {

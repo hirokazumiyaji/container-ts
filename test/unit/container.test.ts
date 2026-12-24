@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { Client } from "../../src/client.ts";
 import { cleanup } from "../../src/cleanup.ts";
 import type { Container } from "../../src/container.ts";
+import { delay } from "../../src/delay.ts";
 import { type ErrorCode, isContainerError } from "../../src/errors.ts";
 import { Network } from "../../src/network.ts";
 import type { BackendKind, RunOptions } from "../../src/options.ts";
@@ -73,6 +74,9 @@ describe("endpoint", () => {
     const second = await start("docker", { exposedPorts: [6379] });
     second.backend.only().state = "stopped";
     await assert.rejects(second.container.endpoint(6379), hasCode("PORT_NOT_EXPOSED"));
+    const third = await start("docker", { publishedPorts: ["8080:80"] });
+    third.backend.only().state = "stopped";
+    await assert.rejects(third.container.endpoint(), /port 80\/tcp .* no reachable binding/);
     assert.equal(backend.containers.size, 1);
   });
 });
@@ -150,6 +154,36 @@ describe("a handle", () => {
     assert.deepEqual(await container.logs(), { output: "one\ntwo\n", truncated: false });
     assert.deepEqual(await container.logs({ maxBytes: 3 }), { output: "one", truncated: true });
     assert.deepEqual(await Array.fromAsync(container.followLogs()), ["one", "two"]);
+  });
+
+  it("tells that there is no container to follow", async () => {
+    for (const kind of ["docker", "apple"] as const) {
+      const { container } = await start(kind);
+      await container.terminate();
+      await assert.rejects(
+        Array.fromAsync(container.followLogs()),
+        hasCode("CONTAINER_NOT_FOUND"),
+        kind,
+      );
+    }
+  });
+
+  it("follows logs on Apple Container until it stops, despite a failing inspect", async () => {
+    const { backend, container } = await start("apple");
+    backend.followsOn = true;
+    backend.logLines = ["one"];
+    backend.failures.set("inspect", "Error: interrupted");
+    const lines = Array.fromAsync(container.followLogs());
+    await delay(2_200);
+    backend.logLines.push("two");
+    backend.failures.clear();
+    backend.only().state = "stopped";
+    assert.deepEqual(await lines, ["one", "two"]);
+  });
+
+  it("rejects to copy a file that does not exist", async () => {
+    const { container } = await start("docker");
+    await assert.rejects(container.copyTo("/none/x", "/x"), hasCode("INVALID_CONFIG"));
   });
 
   it("rounds a grace period up to whole seconds", async () => {

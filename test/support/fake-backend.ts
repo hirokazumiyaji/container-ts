@@ -4,6 +4,8 @@ import { AppleDialect } from "../../src/backend/apple.ts";
 import type { ContainerState, Dialect } from "../../src/backend/dialect.ts";
 import { DockerDialect } from "../../src/backend/docker.ts";
 import { Engine } from "../../src/backend/engine.ts";
+import { delay } from "../../src/delay.ts";
+import { ContainerError } from "../../src/errors.ts";
 import { CREATION_LABEL } from "../../src/labels.ts";
 import type { HeldLock, NameLocks } from "../../src/lock.ts";
 import type { BackendKind } from "../../src/options.ts";
@@ -75,6 +77,8 @@ export class FakeBackend {
   /** What `cp` copied into containers, by path. */
   readonly files: Map<string, string> = new Map();
   logLines: string[] = [];
+  /** Whether a log stream goes on after the last line. */
+  followsOn = false;
 
   constructor(kind: BackendKind) {
     this.kind = kind;
@@ -174,10 +178,23 @@ export class FakeBackend {
     };
   }
 
-  async *#follow({ signal }: FollowRequest): AsyncGenerator<string, void, undefined> {
-    for (const line of this.logLines) {
-      signal?.throwIfAborted();
-      yield line;
+  async *#follow(request: FollowRequest): AsyncGenerator<string, void, undefined> {
+    const target = commandLine(request).at(-1)!;
+    if (![...this.containers.values()].some(({ id, name }) => id === target || name === target)) {
+      throw new ContainerError(
+        "CLI_FAILED",
+        `logs failed: ${this.#missing("logs", target).stderr}`,
+      );
+    }
+    for (let next = 0; ; next += 1) {
+      while (this.followsOn && next === this.logLines.length) {
+        await delay(5, request.signal);
+      }
+      request.signal?.throwIfAborted();
+      if (next === this.logLines.length) {
+        return;
+      }
+      yield this.logLines[next]!;
     }
   }
 

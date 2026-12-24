@@ -180,8 +180,10 @@ describe("forLog", () => {
 
   it("reopens a stream that failed, unless the container stopped", async () => {
     const target = new FakeTarget();
-    const failure = new ContainerError("CLI_FAILED", "not yet");
-    target.logStreams = [failure, ["ready"]];
+    const failures = (["CLI_FAILED", "CONTAINER_NOT_FOUND"] as const).map(
+      (code) => new ContainerError(code, "not yet"),
+    );
+    target.logStreams = [...failures, ["ready"]];
     await wait(forLog("ready", FAST), target);
     target.logStreams = [["crashed"]];
     target.info = { state: "stopped" };

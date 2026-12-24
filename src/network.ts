@@ -1,5 +1,5 @@
 import type { Engine, Generation } from "./backend/engine.ts";
-import { CliError, unsupported } from "./errors.ts";
+import { cleanUpAfter, CliError, unsupported } from "./errors.ts";
 import { keepsResources } from "./keep.ts";
 import { CREATION_LABEL, MANAGED_LABEL } from "./labels.ts";
 import type { Reaper, Registration } from "./reaper/client.ts";
@@ -88,7 +88,9 @@ export async function createNetwork(
     // Without an exit code the daemon may still be creating the network; the
     // registration then stays behind for the reaper.
     if (error instanceof CliError) {
-      await removeNetwork(engine, generation);
+      await cleanUpAfter(error, `creating network ${name} failed`, () =>
+        removeNetwork(engine, generation),
+      );
       registration.release();
     }
     throw error;

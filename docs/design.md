@@ -92,8 +92,10 @@ Whatever remains after that, or after a power failure, is left to `prune()`.
 `reuse` is get-or-create without a coordinator. The backend decides who creates
 the container, because names are unique: the losers get a conflict and attach.
 
-- A fingerprint of all options, including `env` and the content of `files`, is
+- A fingerprint of all options, including `env` and the `content` of `files`, is
   stored as a label. Attaching requires the same fingerprint and image digest.
+  A file given by its `source` counts with its path only; every caller copies it
+  anew.
   Only the hash is stored, but a weak password could be guessed from it by
   somebody who can inspect the container, and who could read it there anyway.
 - A dead container is replaced with an unforced delete, which both backends

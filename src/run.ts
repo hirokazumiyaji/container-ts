@@ -1,9 +1,9 @@
-import { stat } from "node:fs/promises";
 import type { ContainerInfo } from "./backend/dialect.ts";
 import type { Engine, Generation, RemoveOutcome } from "./backend/engine.ts";
 import { Container } from "./container.ts";
 import { delay } from "./delay.ts";
-import { CliError, ContainerError, invalidConfig, StartupError } from "./errors.ts";
+import { cleanUpAfter, CliError, ContainerError, StartupError } from "./errors.ts";
+import { requireHostPath } from "./host-path.ts";
 import { keepsResources } from "./keep.ts";
 import { CREATION_LABEL, MANAGED_LABEL, REUSE_GROUP_LABEL, REUSE_LABEL } from "./labels.ts";
 import type { RunOptions } from "./options.ts";
@@ -37,7 +37,7 @@ export async function runContainer(
   const ports = [...spec.create.exposed, ...spec.create.published].map(portKey);
   options.waitFor?.validate?.(engine.dialect.kind, ports);
   engine.dialect.check(spec);
-  await requireBindSources(spec);
+  await requireSources(spec);
   await ensureImage(engine, spec, signal);
   return spec.reuse === undefined
     ? runOwned(context, spec, options, signal)
@@ -83,15 +83,8 @@ async function runOwned(
     await undoCreate(engine, generation, registration, error);
     throw error;
   }
-  try {
-    await makeReady(container, spec, options, signal);
-    if (options.waitFor !== undefined && options.waitFor.expectsExit !== true) {
-      await requireRunning(container, signal);
-    }
-  } catch (error) {
-    throw await rollBack(container, error, signal);
-  }
-  return container;
+  const mustRun = options.waitFor !== undefined && options.waitFor.expectsExit !== true;
+  return handOver(container, spec, options, signal, mustRun);
 }
 
 /** The container may exist although creating it failed, e.g. without a port. */
@@ -103,12 +96,9 @@ async function undoCreate(
 ): Promise<void> {
   let outcome: RemoveOutcome = "absent";
   if (!(error instanceof CliError && error.code === "NAME_CONFLICT") && !keepsResources()) {
-    outcome = await engine.remove(generation).catch((cleanupError: unknown) => {
-      throw new AggregateError(
-        [error, cleanupError],
-        `creating ${generation.name} failed, and so did removing its remains`,
-      );
-    });
+    outcome = await cleanUpAfter(error, `creating ${generation.name} failed`, () =>
+      engine.remove(generation),
+    );
   }
   // A CLI that was killed may have left the daemon at work. Unless the result
   // was found and removed, it stays registered.
@@ -117,24 +107,27 @@ async function undoCreate(
   }
 }
 
-async function rollBack(
+/** Return the container once it is ready. Otherwise only a shared one stays. */
+async function handOver(
   container: Container,
-  error: unknown,
+  spec: RunSpec,
+  options: RunOptions,
   signal: AbortSignal,
-): Promise<unknown> {
-  // After an abort the caller wants to leave, not to diagnose.
-  const failure = signal.aborted ? signal.reason : await describe(container, error);
-  if (keepsResources()) {
-    return failure;
-  }
+  mustRun: boolean,
+): Promise<Container> {
   try {
-    await container.terminate();
-    return failure;
-  } catch (cleanupError) {
-    return new AggregateError(
-      [failure, cleanupError],
-      `${container.name} failed to start and could not be removed`,
+    await makeReady(container, spec, options, signal);
+    if (mustRun) {
+      await requireRunning(container, signal);
+    }
+    return container;
+  } catch (error) {
+    // After an abort the caller wants to leave, not to diagnose.
+    const failure = signal.aborted ? signal.reason : await describe(container, error);
+    await cleanUpAfter(failure, `${container.name} failed to start`, () =>
+      container[Symbol.asyncDispose](),
     );
+    throw failure;
   }
 }
 
@@ -166,6 +159,8 @@ export async function runShared(
     imageId: await engine.imageId(spec.create.image, undefined, signal),
   };
   const patience = new Patience(createdGraceMs);
+  const attach = (generation: Generation): Promise<Container> =>
+    handOver(new Container(engine, spec, generation, undefined), spec, options, signal, true);
   for (;;) {
     signal.throwIfAborted();
     const found = await engine.inspect(spec.name, signal);
@@ -174,7 +169,7 @@ export async function runShared(
       if (generation === undefined) {
         continue;
       }
-      return attach(new Container(engine, spec, generation, undefined), spec, options, signal);
+      return attach(generation);
     }
     requireMatch(found, expected);
     const generation = addressed(
@@ -183,7 +178,7 @@ export async function runShared(
       found.id,
     );
     if (found.state === "running") {
-      return attach(new Container(engine, spec, generation, undefined), spec, options, signal);
+      return attach(generation);
     }
     if (found.state === "stopped" || patience.isExhausted(found)) {
       await engine.remove(generation, { keepRunning: true, signal });
@@ -204,21 +199,11 @@ async function createShared(engine: Engine, spec: RunSpec): Promise<Generation |
       return undefined;
     }
     // Not forced: if it runs after all, others may already be using it.
-    await engine.remove(generation, { keepRunning: true });
+    await cleanUpAfter(error, `creating ${spec.name} failed`, () =>
+      engine.remove(generation, { keepRunning: true }),
+    );
     throw error;
   }
-}
-
-/** Shared containers are never rolled back: others may be using them. */
-async function attach(
-  container: Container,
-  spec: RunSpec,
-  options: RunOptions,
-  signal: AbortSignal,
-): Promise<Container> {
-  await makeReady(container, spec, options, signal);
-  await requireRunning(container, signal);
-  return container;
 }
 
 /** Limits how long a container may stay in a state that should pass. */
@@ -272,6 +257,8 @@ async function makeReady(
   options: RunOptions,
   signal: AbortSignal,
 ): Promise<void> {
+  // Creating the container was not interrupted.
+  signal.throwIfAborted();
   if (options.onLog !== undefined) {
     void container.forwardLogs(options.onLog);
   }
@@ -289,13 +276,16 @@ async function requireRunning(container: Container, signal: AbortSignal): Promis
   }
 }
 
-async function requireBindSources(spec: RunSpec): Promise<void> {
+async function requireSources(spec: RunSpec): Promise<void> {
   for (const mount of spec.create.mounts) {
     if (mount.type === "bind") {
       // Docker would create a missing source as an empty directory.
-      await stat(mount.source).catch((cause: unknown) => {
-        throw invalidConfig("mounts.source", `${mount.source} is not accessible: ${String(cause)}`);
-      });
+      await requireHostPath("mounts.source", mount.source);
+    }
+  }
+  for (const file of spec.files) {
+    if ("source" in file) {
+      await requireHostPath("files.source", file.source);
     }
   }
 }
