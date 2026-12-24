@@ -1,0 +1,99 @@
+[
+  {
+    "configuration": {
+      "capAdd": [],
+      "capDrop": [],
+      "creationDate": "2026-12-23T15:20:32Z",
+      "dns": {
+        "nameservers": [],
+        "options": [],
+        "searchDomains": []
+      },
+      "id": "cts-fx-1",
+      "image": {
+        "descriptor": {
+          "digest": "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc",
+          "mediaType": "application/vnd.oci.image.index.v1+json",
+          "size": 9226
+        },
+        "reference": "public.ecr.aws/docker/library/alpine:3.20"
+      },
+      "initProcess": {
+        "arguments": [
+          "300"
+        ],
+        "environment": [
+          "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        ],
+        "executable": "sleep",
+        "rlimits": [],
+        "supplementalGroups": [],
+        "terminal": false,
+        "user": {
+          "id": {
+            "gid": 0,
+            "uid": 0
+          }
+        },
+        "workingDirectory": "/"
+      },
+      "labels": {
+        "com.example.a": "b"
+      },
+      "mounts": [],
+      "networks": [
+        {
+          "network": "default",
+          "options": {
+            "hostname": "cts-fx-1",
+            "mtu": 1280
+          }
+        }
+      ],
+      "platform": {
+        "architecture": "arm64",
+        "os": "linux",
+        "variant": "v8"
+      },
+      "publishedPorts": [
+        {
+          "containerPort": 80,
+          "count": 1,
+          "hostAddress": "127.0.0.1",
+          "hostPort": 18099,
+          "proto": "tcp"
+        }
+      ],
+      "publishedSockets": [],
+      "readOnly": false,
+      "resources": {
+        "cpuOverhead": 1,
+        "cpus": 4,
+        "memoryInBytes": 1073741824
+      },
+      "rosetta": false,
+      "runtimeHandler": "container-runtime-linux",
+      "ssh": false,
+      "sysctls": {},
+      "useInit": false,
+      "virtualization": false
+    },
+    "id": "cts-fx-1",
+    "status": {
+      "networks": [
+        {
+          "hostname": "cts-fx-1",
+          "ipv4Address": "192.168.64.2/24",
+          "ipv4Gateway": "192.168.64.1",
+          "ipv6Address": "fd2d:ea42:9062:66a5:f06f:97ff:fe22:4156/64",
+          "macAddress": "f2:6f:97:22:41:56",
+          "mtu": 1280,
+          "network": "default",
+          "variant": "reserved"
+        }
+      ],
+      "startedDate": "2026-12-23T15:20:33Z",
+      "state": "running"
+    }
+  }
+]
