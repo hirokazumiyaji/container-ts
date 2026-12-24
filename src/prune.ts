@@ -7,7 +7,7 @@ import { checkName, checkNonNegativeInteger } from "./validate.ts";
 
 const DEFAULT_MIN_AGE_MS = 10 * 60_000;
 
-export interface PruneOptions {
+export type PruneOptions = {
   /**
    * Spare younger ones, which may belong to a test that is still running.
    * Defaults to 10 minutes.
@@ -16,7 +16,7 @@ export interface PruneOptions {
   /** Only report what would be removed. */
   readonly dryRun?: boolean;
   readonly signal?: AbortSignal;
-}
+};
 
 /**
  * Remove leftovers of this library: containers that are not running and, on

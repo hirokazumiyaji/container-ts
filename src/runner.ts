@@ -7,7 +7,7 @@ import { ContainerError } from "./errors.ts";
 import { mergeLines } from "./lines.ts";
 
 /** One finite invocation of a backend CLI. */
-export interface RunRequest {
+export type RunRequest = {
   readonly args: readonly string[];
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
@@ -24,21 +24,21 @@ export interface RunRequest {
    * process is killed. See `spec/` for the protocols that rely on it.
    */
   readonly inherit?: number | Writable;
-}
+};
 
-export interface RunResult {
+export type RunResult = {
   readonly exitCode: number;
   readonly stdout: Buffer;
   readonly stderr: Buffer;
   readonly truncated: boolean;
-}
+};
 
-export interface FollowRequest {
+export type FollowRequest = {
   readonly args: readonly string[];
   readonly signal?: AbortSignal;
   /** Do not keep this process alive for the stream. */
   readonly background?: boolean;
-}
+};
 
 /** The boundary to the backend CLI, and the seam for tests. */
 export interface Runner {

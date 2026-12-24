@@ -8,7 +8,7 @@ import { checkWaitOptions, poll, type WaitOptions, type WaitStrategy } from "./s
 const REQUEST_TIMEOUT_MS = 3_000;
 const MAX_BODY_BYTES = 64 * 1024;
 
-export interface HttpWaitOptions extends WaitOptions {
+export type HttpWaitOptions = WaitOptions & {
   /** Defaults to the first exposed TCP port. */
   readonly port?: PortSpec;
   readonly method?: string;
@@ -22,7 +22,7 @@ export interface HttpWaitOptions extends WaitOptions {
   readonly tls?: boolean | { readonly ca?: string; readonly rejectUnauthorized?: boolean };
   /** Limits a single request. Defaults to 3 seconds. */
   readonly requestTimeoutMs?: number;
-}
+};
 
 /** Ready once an HTTP request gets an acceptable response. */
 export function forHttp(path: string, options: HttpWaitOptions = {}): WaitStrategy {

@@ -2,10 +2,10 @@ import { ContainerError, invalidConfig } from "../errors.ts";
 import type { BackendKind } from "../options.ts";
 import { checkWaitOptions, type WaitStrategy, type WaitTarget, withDeadline } from "./strategy.ts";
 
-export interface MultiWaitOptions {
+export type MultiWaitOptions = {
   /** Limits the whole composition, in addition to each strategy's own limit. */
   readonly timeoutMs?: number;
-}
+};
 
 /** Ready once every strategy is. The first failure fails the wait. */
 export function forAll(

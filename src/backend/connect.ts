@@ -7,7 +7,7 @@ import { AppleDialect } from "./apple.ts";
 import { DockerDialect } from "./docker.ts";
 import { type BackendTarget, Engine } from "./engine.ts";
 
-export interface BackendOptions {
+export type BackendOptions = {
   /**
    * Defaults to `CONTAINERTS_BACKEND`, else to Apple Container on macOS and
    * Docker elsewhere.
@@ -19,7 +19,7 @@ export interface BackendOptions {
   readonly dockerHost?: string;
   /** Overrides the active Docker context. */
   readonly dockerContext?: string;
-}
+};
 
 export function connect(target: BackendTarget): Engine {
   const dialect =

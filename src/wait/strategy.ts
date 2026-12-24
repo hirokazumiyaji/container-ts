@@ -22,12 +22,12 @@ export interface WaitStrategy {
   waitUntilReady(container: WaitTarget, signal: AbortSignal): Promise<void>;
 }
 
-export interface WaitOptions {
+export type WaitOptions = {
   /** Defaults to 60 seconds. */
   readonly timeoutMs?: number;
   /** The pause between two attempts. */
   readonly intervalMs?: number;
-}
+};
 
 export const DEFAULT_TIMEOUT_MS = 60_000;
 export const DEFAULT_INTERVAL_MS = 100;

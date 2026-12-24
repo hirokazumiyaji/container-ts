@@ -10,10 +10,10 @@ import {
   withDeadline,
 } from "./strategy.ts";
 
-export interface LogWaitOptions extends WaitOptions {
+export type LogWaitOptions = WaitOptions & {
   /** How many matching lines to wait for. Defaults to 1. */
   readonly occurrences?: number;
-}
+};
 
 /** Ready once enough log lines contain (or match) `pattern`. */
 export function forLog(pattern: string | RegExp, options: LogWaitOptions = {}): WaitStrategy {

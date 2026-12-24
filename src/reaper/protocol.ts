@@ -1,11 +1,11 @@
 import type { BackendTarget, Generation } from "../backend/engine.ts";
 
 /** Something the reaper deletes once its owner is gone. */
-export interface ReaperEntry {
+export type ReaperEntry = {
   readonly kind: "container" | "network";
   readonly target: BackendTarget;
   readonly generation: Generation;
-}
+};
 
 /** One JSON line on the reaper's stdin. */
 export type ReaperMessage =

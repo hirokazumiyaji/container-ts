@@ -9,15 +9,15 @@ import { noReaper, ProcessReaper, type Reaper } from "./reaper/client.ts";
 import { runContainer } from "./run.ts";
 import { checkImage, checkPlatform } from "./validate.ts";
 
-export interface ClientOptions extends BackendOptions {
+export type ClientOptions = BackendOptions & {
   /** `os/arch[/variant]` for all images. Defaults to the backend's choice. */
   readonly platform?: string;
-}
+};
 
-export interface PullOptions {
+export type PullOptions = {
   readonly platform?: string;
   readonly signal?: AbortSignal;
-}
+};
 
 /** One reaper per process is enough, whatever the number of clients. */
 const processReaper = new ProcessReaper();

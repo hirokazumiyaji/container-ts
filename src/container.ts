@@ -37,19 +37,19 @@ const ENDPOINT_CACHE_MS = 1_000;
 const POLL_MS = 250;
 const STOP_POLL_MS = 1_000;
 
-export interface CallOptions {
+export type CallOptions = {
   readonly signal?: AbortSignal;
-}
+};
 
-export interface StopOptions extends CallOptions {
+export type StopOptions = CallOptions & {
   /**
    * How long the process may take to exit before it is killed. Rounded up to
    * whole seconds. Defaults to the backend's own grace period.
    */
   readonly graceMs?: number;
-}
+};
 
-export interface ExecOptions extends CallOptions {
+export type ExecOptions = CallOptions & {
   /** Never placed on a command line. */
   readonly env?: Readonly<Record<string, string>>;
   readonly user?: string;
@@ -65,27 +65,28 @@ export interface ExecOptions extends CallOptions {
    * can kill the process it started: that one may keep running.
    */
   readonly timeoutMs?: number;
-}
+};
 
-export interface ExecResult {
+export type ExecResult = {
   readonly exitCode: number;
   readonly stdout: string;
   readonly stderr: string;
   /** Whether output beyond `maxBytes` was discarded. */
   readonly truncated: boolean;
-}
+};
 
-export interface ReadLogsOptions extends LogsOptions, CallOptions {
-  /** Return at most this many bytes. Defaults to 16 MiB. */
-  readonly maxBytes?: number;
-}
+export type ReadLogsOptions = LogsOptions &
+  CallOptions & {
+    /** Return at most this many bytes. Defaults to 16 MiB. */
+    readonly maxBytes?: number;
+  };
 
-export interface Logs {
+export type Logs = {
   /** stdout and stderr, interleaved in arrival order. */
   readonly output: string;
   /** Whether output beyond `maxBytes` was discarded. */
   readonly truncated: boolean;
-}
+};
 
 /** Where the host reaches a container port. Stringifies to `host:port`. */
 export class Endpoint {

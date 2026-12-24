@@ -5,16 +5,16 @@ import { checkIp } from "./validate.ts";
 
 export type Protocol = "tcp" | "udp";
 
-export interface ContainerPort {
+export type ContainerPort = {
   readonly port: number;
   readonly protocol: Protocol;
-}
+};
 
 /** A requested binding. `hostPort` 0 lets the Docker daemon pick one. */
-export interface Publication extends ContainerPort {
+export type Publication = ContainerPort & {
   readonly hostIp?: string;
   readonly hostPort: number;
-}
+};
 
 const PORT = /^([0-9]{1,5})(?:\/(tcp|udp))?$/;
 

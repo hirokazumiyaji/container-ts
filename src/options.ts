@@ -37,12 +37,12 @@ export type FileToCopy =
       readonly target: string;
     };
 
-export interface Ulimit {
+export type Ulimit = {
   /** `-1` means unlimited. */
   readonly soft: number;
   /** Defaults to `soft`. */
   readonly hard?: number;
-}
+};
 
 /**
  * - `missing`: pull only when the image is absent (default).
@@ -51,12 +51,12 @@ export interface Ulimit {
  */
 export type PullPolicy = "missing" | "always" | "never";
 
-export interface ReuseOptions {
+export type ReuseOptions = {
   /** Lets `pruneReuseGroup` find the container again. */
   readonly group?: string;
-}
+};
 
-export interface RunOptions {
+export type RunOptions = {
   /**
    * Ports the containerized process listens on. Docker publishes each to a
    * free host port; Apple Container gives the container its own address.
@@ -110,4 +110,4 @@ export interface RunOptions {
   readonly platform?: string;
   /** Abandons the run; a container that was already created is rolled back. */
   readonly signal?: AbortSignal;
-}
+};

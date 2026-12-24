@@ -5,13 +5,13 @@ import { checkWaitOptions, poll, type WaitOptions, type WaitStrategy } from "./s
 
 const DEFAULT_INTERVAL_MS = 250;
 
-export interface ExecWaitOptions
-  extends WaitOptions, Pick<ExecOptions, "env" | "user" | "workDir"> {
-  /** Defaults to 0. */
-  readonly exitCode?: number;
-  /** Additionally judges the command's stdout. */
-  readonly output?: string | RegExp;
-}
+export type ExecWaitOptions = WaitOptions &
+  Pick<ExecOptions, "env" | "user" | "workDir"> & {
+    /** Defaults to 0. */
+    readonly exitCode?: number;
+    /** Additionally judges the command's stdout. */
+    readonly output?: string | RegExp;
+  };
 
 /** Ready once `command`, run inside the container, succeeds. */
 export function forExec(command: readonly string[], options: ExecWaitOptions = {}): WaitStrategy {

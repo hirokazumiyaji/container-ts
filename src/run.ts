@@ -10,11 +10,11 @@ import type { RunOptions } from "./options.ts";
 import type { Reaper, Registration } from "./reaper/client.ts";
 import { fingerprint, newCreationId, parseSpec, type RunSpec } from "./spec.ts";
 
-export interface RunContext {
+export type RunContext = {
   readonly engine: Engine;
   readonly reaper: Reaper;
   readonly platform?: string | undefined;
-}
+};
 
 const NEVER = new AbortController().signal;
 const SHARED_POLL_MS = 100;
