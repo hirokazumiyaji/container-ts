@@ -29,6 +29,7 @@ export class Network implements AsyncDisposable {
   readonly #generation: Generation;
   readonly #registration: Registration;
 
+  /** @internal Use `createNetwork`. */
   constructor(engine: Engine, generation: Required<Generation>, registration: Registration) {
     this.id = generation.id;
     this.name = generation.name;

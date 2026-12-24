@@ -28,6 +28,8 @@ type Reply = {
   readonly socket: Duplex;
 };
 
+/** That of Docker 25. Without a version, each daemon would answer as its latest. */
+const API_VERSION = "v1.44";
 /** Gives the CLI one socket as both stdin and stdout, which HTTP can use. */
 const DIAL_SCRIPT = `exec "$@" <&3 >&3 3>&-`;
 /** Each idle connection may be a process. */
@@ -268,7 +270,7 @@ export class DockerRunner implements Runner {
         agent: this.#agent,
         host: "docker",
         method,
-        path,
+        path: `/${API_VERSION}${path}`,
         ...(signal && { signal }),
         headers: {
           ...(payload && {

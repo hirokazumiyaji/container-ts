@@ -4,6 +4,7 @@
     "noEmit": false,
     "rootDir": "src",
     "outDir": "dist",
+    "stripInternal": true,
     "paths": {}
   },
   "include": ["src"]

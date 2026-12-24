@@ -22,7 +22,7 @@ const flag = (name) => args.flatMap((arg, index) => (arg === name ? [args[index 
 
 /** The part of the Docker API that running and reaping needs. */
 function answer(method, path) {
-  const [, kind, target] = /^\/(\w+)\/([^/?]+)/.exec(path);
+  const [, kind, target] = /^\/v[\d.]+\/(\w+)\/([^/?]+)/.exec(path);
   if (kind === "images") {
     return { Id: "sha256:1" };
   }

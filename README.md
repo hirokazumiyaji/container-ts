@@ -29,7 +29,7 @@ are [specified and model-checked](docs/design.md#formal-specifications).
 | Host  | Default backend | Needs                                               |
 | ----- | --------------- | --------------------------------------------------- |
 | macOS | Apple Container | the `container` CLI, after `container system start` |
-| Linux | Docker          | the `docker` CLI and a running daemon               |
+| Linux | Docker          | the `docker` CLI and a running daemon, 25 or later  |
 
 Node.js 22.18 or later. Windows is not supported natively.
 
