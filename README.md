@@ -76,6 +76,25 @@ behind.
 Set `CONTAINERTS_KEEP=1` to keep all containers for debugging. They go on
 running: stop them with the backend's CLI, then `prune()` removes them.
 
+### Jest
+
+This package is an ES module, which Jest only loads with
+`NODE_OPTIONS=--experimental-vm-modules`. Tests that are compiled to CommonJS,
+the default of `ts-jest` and Babel, also need Node.js 24.9 or later.
+
+Jest has no test context for `cleanup`. Use its hooks, and give them more than
+the default of 5 seconds:
+
+```ts
+import { type Container, run } from "@hirokazumiyaji/container-ts";
+
+let redis: Container | undefined;
+beforeAll(async () => {
+  redis = await run("redis:7-alpine", { exposedPorts: [6379] });
+}, 90_000);
+afterAll(() => redis?.terminate(), 30_000);
+```
+
 ### Waiting until it is ready
 
 A started container is rarely ready. `waitFor` takes one of these strategies
@@ -125,6 +144,39 @@ number. Neither can collide with a test that runs in parallel.
 `publishedPorts: ["127.0.0.1:18080:80"]` binds a particular host port instead.
 Without the address, it listens on all interfaces.
 
+Some servers tell clients where to connect, like Kafka, and need the endpoint
+before they start. Let the command wait for it, and send it in `onReady`:
+
+```ts
+import { run } from "@hirokazumiyaji/container-ts";
+import { forLog } from "@hirokazumiyaji/container-ts/wait";
+
+await using kafka = await run("apache/kafka-native:4.4.0", {
+  exposedPorts: [9092],
+  env: {
+    KAFKA_NODE_ID: "1",
+    KAFKA_PROCESS_ROLES: "broker,controller",
+    KAFKA_CONTROLLER_QUORUM_VOTERS: "1@localhost:9093",
+    KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER",
+    KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093",
+    KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT",
+    KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1",
+  },
+  command: [
+    "sh",
+    "-c",
+    `until [ -s /tmp/listeners ]; do sleep 0.1; done
+     export KAFKA_ADVERTISED_LISTENERS="$(cat /tmp/listeners)"
+     exec /etc/kafka/docker/run`,
+  ],
+  onReady: async (container) => {
+    const listeners = `PLAINTEXT://${await container.endpoint(9092)}`;
+    await container.writeFile("/tmp/listeners", listeners, { mode: 0o644 });
+    await forLog("Kafka Server started").waitUntilReady(container, AbortSignal.timeout(90_000));
+  },
+});
+```
+
 ### Working with a container
 
 ```ts
@@ -168,6 +220,19 @@ else than was asked for.
 `waitFor`, `files`, and `onReady` apply to each caller, so `onReady` must be
 idempotent. A shared container is never removed automatically: call
 `pruneReuseGroup("my-app")` or `container.terminate()`.
+
+### Pulling images
+
+`run` pulls an image that is missing. On Apple Container, test processes that
+run in parallel each pull it for themselves, and registries with strict limits,
+such as ECR Public, refuse that with `429 Too Many Requests`. Pull the image
+once before the tests, and again if even that is refused:
+
+```sh
+container image pull --platform linux/arm64 postgres:18-alpine
+```
+
+Without `--platform`, this command fetches the image for every platform.
 
 ### Networks
 
